@@ -11,6 +11,7 @@ import {
   validarForcaSenha,
   validarFormatoUsuario,
 } from "../../domain/rules/authRules";
+import { authorizedFetch } from "./secureAuthService";
 
 const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "") ?? "";
@@ -112,9 +113,11 @@ export async function listarSolicitacoesPendentes(
 ): Promise<readonly AccessRequestEntity[]> {
   if (canCallRemoteApi() && !accessToken.startsWith("local-dev-")) {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/auth/solicitacoes`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
+      const res = await authorizedFetch(
+        `${API_BASE_URL}/api/auth/solicitacoes`,
+        {},
+        accessToken
+      );
       if (res.ok) {
         const rows = (await res.json()) as Array<{
           id: string;
@@ -162,12 +165,11 @@ export async function decidirSolicitacaoAcesso(input: {
 
   if (canCallRemoteApi() && !input.accessToken.startsWith("local-dev-")) {
     try {
-      const res = await fetch(
+      const res = await authorizedFetch(
         `${API_BASE_URL}/api/auth/solicitacoes/${encodeURIComponent(input.solicitacao.id)}/decidir`,
         {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${input.accessToken}`,
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
@@ -176,7 +178,8 @@ export async function decidirSolicitacaoAcesso(input: {
               ? { senha_confirmacao: input.senhaConfirmacao }
               : {}),
           }),
-        }
+        },
+        input.accessToken
       );
       if (res.ok) return { ok: true };
       const errBody = (await res.json().catch(() => null)) as { detail?: string } | null;

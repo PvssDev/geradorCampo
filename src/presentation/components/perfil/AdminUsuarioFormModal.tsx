@@ -226,7 +226,7 @@ export const AdminUsuarioFormModal: React.FC<AdminUsuarioFormModalProps> = ({
           <Text style={styles.label}>
             {isEdit
               ? "NOVA SENHA (OPCIONAL — VAZIO PARA MANTER)"
-              : "SENHA INICIAL (MÍN. 10 CHARS)"}
+              : "SENHA INICIAL (MÍN. 8 CHARS)"}
           </Text>
           <TextInput
             value={senha}

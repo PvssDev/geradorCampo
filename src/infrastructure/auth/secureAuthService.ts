@@ -10,6 +10,30 @@ import { buscarUsuarioAprovadoLocal } from "./accessRequestService";
 
 const SESSION_STORAGE_KEY = "arpe_auth_session_v1";
 const GENERIC_AUTH_ERROR = "Usuário ou senha inválidos.";
+const LOGIN_TIMEOUT_MS = 5000;
+
+let _onSessionUpdated: ((session: AuthSession | null) => void) | null = null;
+let _refreshInFlight: Promise<AuthSession | null> | null = null;
+
+export function registrarObservadorSessao(
+  cb: (session: AuthSession | null) => void
+): void {
+  _onSessionUpdated = cb;
+}
+
+async function fetchComTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs: number = 10000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "") ?? "";
@@ -142,11 +166,15 @@ export async function autenticarComUsuarioSenha(
   // Prioriza o Backend FastAPI (Fase 1: Rate Limit + Lockout + Audit Logs) quando acessível
   if (API_BASE_URL.length > 0 && !API_BASE_URL.includes("sua-api-arpe")) {
     try {
-      const apiRes = await fetch(`${API_BASE_URL}/api/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ usuario, senha, client_type: "mobile" }),
-      });
+      const apiRes = await fetchComTimeout(
+        `${API_BASE_URL}/api/auth/login`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ usuario, senha, client_type: "mobile" }),
+        },
+        LOGIN_TIMEOUT_MS
+      );
       if (apiRes.ok) {
         const data = (await apiRes.json()) as {
           access_token: string;
@@ -267,6 +295,7 @@ export async function autenticarComUsuarioSenha(
       },
     };
     await persistSession(session);
+    _onSessionUpdated?.(session);
     return { ok: true, session };
   } catch {
     return {
@@ -274,4 +303,139 @@ export async function autenticarComUsuarioSenha(
       erro: "Sem conexão com o servidor. Conecte-se à internet para o primeiro login.",
     };
   }
+}
+
+async function executarRefreshSessao(): Promise<AuthSession | null> {
+  const atual = await carregarSessaoSalva();
+  if (!atual?.refreshToken || atual.accessToken.startsWith("local-dev-")) {
+    return null;
+  }
+
+  // 1. Tenta via Backend FastAPI (/api/auth/refresh)
+  if (API_BASE_URL.length > 0 && !API_BASE_URL.includes("sua-api-arpe")) {
+    try {
+      const res = await fetchComTimeout(
+        `${API_BASE_URL}/api/auth/refresh`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: atual.refreshToken }),
+        },
+        7000
+      );
+      if (res.ok) {
+        const data = (await res.json()) as {
+          access_token: string;
+          refresh_token: string;
+          perfil: {
+            id: string;
+            usuario: string;
+            nome_completo: string;
+            role: AuthUserProfile["role"];
+            ativo: boolean;
+          };
+        };
+        const renovada: AuthSession = {
+          accessToken: data.access_token,
+          refreshToken: data.refresh_token || atual.refreshToken,
+          perfil: {
+            id: data.perfil.id,
+            usuario: data.perfil.usuario,
+            nomeCompleto: data.perfil.nome_completo,
+            role: data.perfil.role,
+            ativo: data.perfil.ativo,
+          },
+        };
+        await persistSession(renovada);
+        _onSessionUpdated?.(renovada);
+        return renovada;
+      }
+      if (res.status === 401 || res.status === 403) {
+        return null;
+      }
+    } catch {
+      // Fallback direto no Supabase Auth se API estiver temporariamente inacessível
+    }
+  }
+
+  // 2. Fallback direto no Supabase Auth
+  if (isSupabaseConfigured) {
+    try {
+      const res = await fetchComTimeout(
+        `${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`,
+        {
+          method: "POST",
+          headers: {
+            apikey: SUPABASE_ANON_KEY,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ refresh_token: atual.refreshToken }),
+        },
+        7000
+      );
+      if (res.ok) {
+        const data = (await res.json()) as {
+          access_token?: string;
+          refresh_token?: string;
+        };
+        if (data.access_token) {
+          const renovada: AuthSession = {
+            accessToken: data.access_token,
+            refreshToken: data.refresh_token || atual.refreshToken,
+            perfil: atual.perfil,
+          };
+          await persistSession(renovada);
+          _onSessionUpdated?.(renovada);
+          return renovada;
+        }
+      }
+    } catch {
+      // Sem rede no momento — preserva sessão offline
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Renova o accessToken usando o refreshToken salvo (com lock contra chamadas simultâneas).
+ */
+export async function renovarSessaoMobile(): Promise<AuthSession | null> {
+  if (!_refreshInFlight) {
+    _refreshInFlight = executarRefreshSessao().finally(() => {
+      _refreshInFlight = null;
+    });
+  }
+  return _refreshInFlight;
+}
+
+/**
+ * Fetch autenticado único para todo o app mobile: injeta Bearer atual e,
+ * em caso de 401 (token expirado), renova silenciosamente e repete a requisição.
+ */
+export async function authorizedFetch(
+  url: string,
+  init: RequestInit = {},
+  explicitToken?: string
+): Promise<Response> {
+  const saved = await carregarSessaoSalva();
+  const tokenInicial = saved?.accessToken || explicitToken || "";
+  const headers = new Headers(init.headers);
+  if (tokenInicial) {
+    headers.set("Authorization", `Bearer ${tokenInicial}`);
+  }
+
+  const res = await fetch(url, { ...init, headers });
+  if (res.status !== 401) {
+    return res;
+  }
+
+  const renovada = await renovarSessaoMobile();
+  if (!renovada?.accessToken) {
+    return res;
+  }
+
+  const retryHeaders = new Headers(init.headers);
+  retryHeaders.set("Authorization", `Bearer ${renovada.accessToken}`);
+  return fetch(url, { ...init, headers: retryHeaders });
 }

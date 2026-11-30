@@ -18,8 +18,8 @@ export function montarEmailSintetico(usuario: string): string {
 export function validarForcaSenha(
   senha: string
 ): { readonly ok: true } | { readonly ok: false; readonly erro: string } {
-  if (senha.length < 10) {
-    return { ok: false, erro: "A senha deve ter no mínimo 10 caracteres." };
+  if (senha.length < 8) {
+    return { ok: false, erro: "A senha deve ter no mínimo 8 caracteres." };
   }
   if (!/[A-Z]/.test(senha) || !/[a-z]/.test(senha) || !/[0-9]/.test(senha)) {
     return {
