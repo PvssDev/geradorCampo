@@ -37,6 +37,8 @@ import {
   FadeSlideView,
 } from "../common/MotionPrimitives";
 import { ChipSelectorGroup } from "../common/ChipSelectorGroup";
+import { SocicamSubgrupoSelector } from "./SocicamSubgrupoSelector";
+import { TODOS_TEXTOS_NCS_SOCICAM } from "../../../domain/config/socicamNcsPadrao";
 import { SimulatedPhotoThumb } from "../common/SimulatedPhotoThumb";
 import { SimulatedPhotoDraft } from "./FotoPreviewModal";
 
@@ -142,10 +144,23 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
           editingOcorrencia.direcaoFaixa === "Esquerda" ? "Esquerda" : "Direita"
         );
         setCodificacao(editingOcorrencia.codificacao ?? "");
-        const siglasParsed = editingOcorrencia.constatacao
-          .split(",")
-          .map((s) => s.trim())
-          .filter((s) => optionsSiglas.includes(s));
+        const textoBruto = editingOcorrencia.constatacao.trim();
+        const siglasSocicam =
+          tipoRelatorio === "SOCICAM"
+            ? Array.from(TODOS_TEXTOS_NCS_SOCICAM).filter((t) =>
+                textoBruto.includes(t)
+              )
+            : [];
+        const siglasParsed =
+          siglasSocicam.length > 0
+            ? siglasSocicam
+            : textoBruto
+                .split(",")
+                .map((s) => s.trim())
+                .filter(
+                  (s) =>
+                    optionsSiglas.includes(s) || TODOS_TEXTOS_NCS_SOCICAM.has(s)
+                );
         setSiglas(siglasParsed);
       }
 
@@ -414,19 +429,23 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
         <FadeSlideView delay={95} distance={6} style={styles.sectionStack}>
           {!isMonitoring ? (
             <>
-              <ChipSelectorGroup
-                multiple
-                compact
-                label={
-                  tipoRelatorio === "SOCICAM"
-                    ? "Irregularidades do Terminal (SOCICAM) *"
-                    : `Patologias / Irregularidades (Siglas ${tipoRelatorio}) *`
-                }
-                options={optionsSiglas}
-                values={siglas}
-                onToggle={toggleSigla}
-                accentColor={accentColor}
-              />
+              {tipoRelatorio === "SOCICAM" ? (
+                <SocicamSubgrupoSelector
+                  values={siglas}
+                  onToggle={toggleSigla}
+                  accentColor={accentColor}
+                />
+              ) : (
+                <ChipSelectorGroup
+                  multiple
+                  compact
+                  label={`Patologias / Irregularidades (Siglas ${tipoRelatorio}) *`}
+                  options={optionsSiglas}
+                  values={siglas}
+                  onToggle={toggleSigla}
+                  accentColor={accentColor}
+                />
+              )}
 
               {siglas.length > 0 && (
                 <FadeSlideView

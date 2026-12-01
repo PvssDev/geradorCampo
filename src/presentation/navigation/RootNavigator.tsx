@@ -16,6 +16,7 @@ import { VistoriasAbertasScreen } from "../screens/VistoriasAbertasScreen";
 import { GaleriaLocalScreen } from "../screens/GaleriaLocalScreen";
 import { FinalizadosScreen } from "../screens/FinalizadosScreen";
 import { PerfilScreen } from "../screens/PerfilScreen";
+import { NotificacoesBellButton } from "../components/common/NotificacoesBellButton";
 import {
   AnimatedTabStage,
   FLUID_EASE,
@@ -108,6 +109,7 @@ export const RootNavigator: React.FC = () => {
 
   return (
     <View style={styles.root}>
+      <NotificacoesBellButton />
       {/* Transição fluida em 2 tempos (cabeçalho sobe ao sair e desce ao entrar, sem piscar) */}
       <AnimatedTabStage
         activeKey={activeTab}
