@@ -4,6 +4,8 @@ import {
   autenticarComUsuarioSenha,
   carregarSessaoSalva,
   encerrarSessaoLocal,
+  registrarObservadorSessao,
+  renovarSessaoMobile,
 } from "../../infrastructure/auth/secureAuthService";
 
 interface AuthStoreState {
@@ -18,15 +20,23 @@ interface AuthStoreState {
   logout: () => Promise<void>;
 }
 
-export const useAuthStore = create<AuthStoreState>((set) => ({
-  hydrated: false,
-  loading: false,
-  session: null,
+export const useAuthStore = create<AuthStoreState>((set) => {
+  registrarObservadorSessao((session) => {
+    set({ session });
+  });
 
-  hidratarSessao: async () => {
-    const saved = await carregarSessaoSalva();
-    set({ session: saved, hydrated: true });
-  },
+  return {
+    hydrated: false,
+    loading: false,
+    session: null,
+
+    hidratarSessao: async () => {
+      const saved = await carregarSessaoSalva();
+      set({ session: saved, hydrated: true });
+      if (saved && !saved.accessToken.startsWith("local-dev-")) {
+        void renovarSessaoMobile();
+      }
+    },
 
   login: async (usuario, senha) => {
     set({ loading: true });
@@ -39,8 +49,9 @@ export const useAuthStore = create<AuthStoreState>((set) => ({
     return { ok: true };
   },
 
-  logout: async () => {
-    await encerrarSessaoLocal();
-    set({ session: null });
-  },
-}));
+    logout: async () => {
+      await encerrarSessaoLocal();
+      set({ session: null });
+    },
+  };
+});

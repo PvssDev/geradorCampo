@@ -3,6 +3,7 @@ import {
   ehUriFotoReal,
   formatarCoordenadasGms,
   formatarDataHoraMarcaDagua,
+  montarAcervoFotosUnico,
   montarLinhasMarcaDagua,
 } from "../../src/domain/rules/watermarkRules";
 
@@ -54,5 +55,19 @@ describe("watermarkRules — Padrão de Foto Quadrada 1:1 e Marca d'Água ARPE",
     expect(ehUriFotoReal("file:///data/user/0/br.gov.pe.arpe/files/arpe_galeria/FOTO_001.jpg")).toBe(true);
     expect(ehUriFotoReal("sandbox://vistorias/v-1/FOTO_001.jpg")).toBe(false);
     expect(ehUriFotoReal("")).toBe(false);
+  });
+
+  it("filtra mocks e deduplica fotos reais por localUri e id", () => {
+    const lista = montarAcervoFotosUnico(
+      [
+        { id: "1", localUri: "file:///sandbox/a.jpg" },
+        { id: "2", localUri: "sandbox://mock/b.jpg" },
+      ],
+      [
+        { id: "3", localUri: "file:///sandbox/a.jpg" },
+        { id: "4", localUri: "file:///sandbox/c.jpg" },
+      ]
+    );
+    expect(lista.map((x) => x.id)).toEqual(["1", "4"]);
   });
 });

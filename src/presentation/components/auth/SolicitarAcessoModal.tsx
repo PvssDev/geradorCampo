@@ -128,7 +128,7 @@ export const SolicitarAcessoModal: React.FC<SolicitarAcessoModalProps> = ({
         />
 
         <View style={styles.field}>
-          <Text style={styles.label}>SENHA FORTE (MÍN. 10 CARACTERES)</Text>
+          <Text style={styles.label}>SENHA FORTE (MÍN. 8 CARACTERES)</Text>
           <TextInput
             value={senha}
             onChangeText={(v) => {

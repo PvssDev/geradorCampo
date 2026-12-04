@@ -8,7 +8,7 @@ import {
   WorkTreeVistoriaPayloadJson,
 } from "../../domain/rules/syncPayloadRules";
 import { ehUriFotoReal } from "../../domain/rules/watermarkRules";
-import { carregarSessaoSalva } from "../auth/secureAuthService";
+import { authorizedFetch, carregarSessaoSalva } from "../auth/secureAuthService";
 import { sqliteClient } from "../database/sqliteClient";
 
 const API_BASE_URL =
@@ -47,19 +47,20 @@ async function solicitarPresignUpload(params: {
   readonly foto: FotoMidiaEntity;
 }): Promise<{ readonly storageKey: string; readonly uploadUrl: string }> {
   const tamanhoKb = Math.max(1, Math.min(500, Math.round(params.foto.tamanhoKb || 180)));
-  const res = await fetch(`${API_BASE_URL}/api/sync/presign-upload`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${params.token}`,
+  const res = await authorizedFetch(
+    `${API_BASE_URL}/api/sync/presign-upload`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        vistoria_id: params.vistoriaId,
+        nome_arquivo: params.foto.nomeArquivo,
+        content_type: "image/jpeg",
+        tamanho_kb: tamanhoKb,
+      }),
     },
-    body: JSON.stringify({
-      vistoria_id: params.vistoriaId,
-      nome_arquivo: params.foto.nomeArquivo,
-      content_type: "image/jpeg",
-      tamanho_kb: tamanhoKb,
-    }),
-  });
+    params.token
+  );
 
   if (!res.ok) {
     const err = (await res.json().catch(() => null)) as { detail?: string } | null;
@@ -173,14 +174,15 @@ export class CloudSyncEngine implements ISyncEngine {
     }
 
     const payloadSync = serializarVistoriaParaSyncPayload(vistoria, storageKeys);
-    const syncRes = await fetch(`${API_BASE_URL}/api/sync/vistorias`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.accessToken}`,
+    const syncRes = await authorizedFetch(
+      `${API_BASE_URL}/api/sync/vistorias`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payloadSync),
       },
-      body: JSON.stringify(payloadSync),
-    });
+      session.accessToken
+    );
 
     if (!syncRes.ok) {
       const err = (await syncRes.json().catch(() => null)) as { detail?: string } | null;
@@ -219,9 +221,11 @@ export class CloudSyncEngine implements ISyncEngine {
       };
     }
 
-    const res = await fetch(`${API_BASE_URL}/api/sync/vistorias`, {
-      headers: { Authorization: `Bearer ${session.accessToken}` },
-    });
+    const res = await authorizedFetch(
+      `${API_BASE_URL}/api/sync/vistorias`,
+      {},
+      session.accessToken
+    );
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as { detail?: string } | null;
       return {
@@ -246,12 +250,10 @@ export class CloudSyncEngine implements ISyncEngine {
       };
     }
 
-    const res = await fetch(
+    const res = await authorizedFetch(
       `${API_BASE_URL}/api/sync/vistorias/${encodeURIComponent(vistoriaId)}`,
-      {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${session.accessToken}` },
-      }
+      { method: "DELETE" },
+      session.accessToken
     );
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as { detail?: string } | null;
@@ -276,12 +278,10 @@ export class CloudSyncEngine implements ISyncEngine {
       return { ok: false, erro: "Faça login online para puxar vistorias." };
     }
 
-    const res = await fetch(
+    const res = await authorizedFetch(
       `${API_BASE_URL}/api/sync/vistorias/${encodeURIComponent(vistoriaId)}/puxar`,
-      {
-        method: "POST",
-        headers: { Authorization: `Bearer ${session.accessToken}` },
-      }
+      { method: "POST" },
+      session.accessToken
     );
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as { detail?: string } | null;
@@ -358,16 +358,14 @@ export class CloudSyncEngine implements ISyncEngine {
       return { ok: false, erro: "Faça login online como ADM para redirecionar." };
     }
 
-    const res = await fetch(
+    const res = await authorizedFetch(
       `${API_BASE_URL}/api/sync/vistorias/${encodeURIComponent(vistoriaId)}/atribuir`,
       {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.accessToken}`,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ novo_autor_id: novoAutorId }),
-      }
+      },
+      session.accessToken
     );
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as { detail?: string } | null;

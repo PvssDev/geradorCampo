@@ -1,15 +1,28 @@
-import React from "react";
-import { ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import React, { useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from "react-native";
 import {
   Database,
   Images,
   Lock,
+  RefreshCw,
   ShieldCheck,
   Smartphone,
   X,
 } from "lucide-react-native";
 import { useMobileStore } from "../../../application/store/useMobileStore";
 import { toast } from "../../../application/store/useToastStore";
+import {
+  reiniciarParaAplicarOta,
+  verificarEBaixarAtualizacaoOta,
+} from "../../../infrastructure/updates/otaUpdateService";
 import { ARPE_COLORS } from "../../theme/colors";
 import { RADII, SPACING, TOUCH_TARGET_MIN } from "../../theme/tokens";
 import {
@@ -47,7 +60,7 @@ const INFO_ITEMS = [
   {
     key: "version",
     title: "Versão do Aplicativo",
-    sub: "ARPE Fiscalização Mobile v0.1.0 · Clean Architecture",
+    sub: "ARPE Fiscalização Mobile v0.1.2 · Canal OTA (production)",
     icon: Smartphone,
     color: ARPE_COLORS.navy,
   },
@@ -57,12 +70,50 @@ export const ConfiguracoesModal: React.FC<ConfiguracoesModalProps> = ({
   visible,
   onClose,
 }) => {
+  const [verificandoOta, setVerificandoOta] = useState(false);
   const salvarCopiaGaleriaCelular = useMobileStore(
     (s) => s.salvarCopiaGaleriaCelular
   );
   const setSalvarCopiaGaleriaCelular = useMobileStore(
     (s) => s.setSalvarCopiaGaleriaCelular
   );
+
+  const handleVerificarAtualizacao = async () => {
+    if (verificandoOta) return;
+    setVerificandoOta(true);
+    const res = await verificarEBaixarAtualizacaoOta();
+    setVerificandoOta(false);
+
+    if (res.status === "atualizacao_pronta") {
+      Alert.alert(
+        "Atualização baixada",
+        "Uma nova versão foi baixada via Wi-Fi/4G. Reinicie o app para aplicar agora.",
+        [
+          { text: "Depois", style: "cancel" },
+          {
+            text: "Reiniciar agora",
+            onPress: () => {
+              void reiniciarParaAplicarOta();
+            },
+          },
+        ]
+      );
+      return;
+    }
+    if (res.status === "atualizado") {
+      toast.success("App atualizado", "Você já está na versão mais recente.");
+      return;
+    }
+    if (res.status === "offline") {
+      toast.info("Sem conexão", "Conecte-se ao Wi-Fi ou 4G para verificar atualizações.");
+      return;
+    }
+    if (res.status === "indisponivel") {
+      toast.info("Atualização remota", res.motivo);
+      return;
+    }
+    toast.error("Erro ao verificar", res.mensagem);
+  };
 
   const handleToggleGaleria = (value: boolean) => {
     setSalvarCopiaGaleriaCelular(value);
@@ -137,6 +188,29 @@ export const ConfiguracoesModal: React.FC<ConfiguracoesModalProps> = ({
             </View>
           );
         })}
+
+        <AnimatedScalePressable
+          onPress={() => void handleVerificarAtualizacao()}
+          style={styles.toggleCard}
+          accessibilityRole="button"
+          accessibilityLabel="Verificar atualização remota"
+        >
+          <View style={styles.iconBox}>
+            {verificandoOta ? (
+              <ActivityIndicator size="small" color={ARPE_COLORS.navy} />
+            ) : (
+              <RefreshCw size={18} color={ARPE_COLORS.navy} />
+            )}
+          </View>
+          <View style={styles.textWrap}>
+            <Text style={styles.cardTitle}>
+              {verificandoOta ? "Verificando atualização..." : "Verificar atualização remota"}
+            </Text>
+            <Text style={styles.cardSub}>
+              Busca e baixa correções via Wi-Fi/4G sem precisar reinstalar o APK.
+            </Text>
+          </View>
+        </AnimatedScalePressable>
       </ScrollView>
     </AnimatedModalBox>
   );

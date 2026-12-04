@@ -4,6 +4,7 @@ import {
   validarForcaSenha,
   validarFormatoUsuario,
 } from "../../domain/rules/authRules";
+import { authorizedFetch } from "./secureAuthService";
 
 const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "") ?? "";
@@ -67,9 +68,11 @@ export async function listarUsuariosGerenciaveis(
   if (guard) return { ok: false, erro: guard };
 
   try {
-    const res = await fetch(`${API_BASE_URL}/api/auth/admin/usuarios`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    const res = await authorizedFetch(
+      `${API_BASE_URL}/api/auth/admin/usuarios`,
+      {},
+      accessToken
+    );
     if (!res.ok) {
       return {
         ok: false,
@@ -130,20 +133,21 @@ export async function criarUsuarioAdmin(input: {
   }
 
   try {
-    const res = await fetch(`${API_BASE_URL}/api/auth/admin/usuarios`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${input.accessToken}`,
-        "Content-Type": "application/json",
+    const res = await authorizedFetch(
+      `${API_BASE_URL}/api/auth/admin/usuarios`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nome_completo: input.nomeCompleto.trim(),
+          usuario,
+          role: input.role,
+          senha: input.senha,
+          senha_confirmacao: input.senhaConfirmacaoAdm,
+        }),
       },
-      body: JSON.stringify({
-        nome_completo: input.nomeCompleto.trim(),
-        usuario,
-        role: input.role,
-        senha: input.senha,
-        senha_confirmacao: input.senhaConfirmacaoAdm,
-      }),
-    });
+      input.accessToken
+    );
     if (res.ok) return { ok: true };
     return { ok: false, erro: await parseError(res, "Falha ao criar usuário.") };
   } catch {
@@ -175,14 +179,11 @@ export async function atualizarUsuarioAdmin(input: {
   }
 
   try {
-    const res = await fetch(
+    const res = await authorizedFetch(
       `${API_BASE_URL}/api/auth/admin/usuarios/${encodeURIComponent(input.userId)}`,
       {
         method: "PUT",
-        headers: {
-          Authorization: `Bearer ${input.accessToken}`,
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nome_completo: input.nomeCompleto.trim(),
           role: input.role,
@@ -190,7 +191,8 @@ export async function atualizarUsuarioAdmin(input: {
           ...(novaSenhaLimpa.length > 0 ? { nova_senha: novaSenhaLimpa } : {}),
           senha_confirmacao: input.senhaConfirmacaoAdm,
         }),
-      }
+      },
+      input.accessToken
     );
     if (res.ok) return { ok: true };
     return { ok: false, erro: await parseError(res, "Falha ao salvar alterações.") };
@@ -211,18 +213,16 @@ export async function deletarUsuarioAdmin(input: {
   }
 
   try {
-    const res = await fetch(
+    const res = await authorizedFetch(
       `${API_BASE_URL}/api/auth/admin/usuarios/${encodeURIComponent(
         input.userId
       )}/deletar`,
       {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${input.accessToken}`,
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ senha_confirmacao: input.senhaConfirmacaoAdm }),
-      }
+      },
+      input.accessToken
     );
     if (res.ok) return { ok: true };
     return { ok: false, erro: await parseError(res, "Falha ao excluir usuário.") };
@@ -241,9 +241,11 @@ export async function obterTelemetriaAdm(
   if (guard) return { ok: false, erro: guard };
 
   try {
-    const res = await fetch(`${API_BASE_URL}/api/auth/admin/telemetria`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    const res = await authorizedFetch(
+      `${API_BASE_URL}/api/auth/admin/telemetria`,
+      {},
+      accessToken
+    );
     if (!res.ok) {
       return {
         ok: false,
