@@ -9,6 +9,7 @@ import {
   reiniciarParaAplicarOta,
   verificarEBaixarAtualizacaoOta,
 } from "./src/infrastructure/updates/otaUpdateService";
+import { registrarPushTokenServidor } from "./src/infrastructure/notifications/notificationService";
 import { RootNavigator } from "./src/presentation/navigation/RootNavigator";
 import { LoginScreen } from "./src/presentation/screens/LoginScreen";
 import { ArpeSplashOverlay } from "./src/presentation/components/common/ArpeSplashOverlay";
@@ -62,10 +63,11 @@ export default function App() {
       limparNotificacoes();
       return;
     }
+    void registrarPushTokenServidor();
     void sincronizarNotificacoes();
     const timer = setInterval(() => {
       void sincronizarNotificacoes();
-    }, 30000);
+    }, 10000);
     const sub = AppState.addEventListener("change", (next) => {
       if (next === "active") {
         void sincronizarNotificacoes();

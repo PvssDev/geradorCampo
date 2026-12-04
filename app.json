@@ -24,6 +24,7 @@
     },
     "android": {
       "package": "br.gov.pe.arpe.fiscalizacao",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/logo/app_icon_foreground.png",
         "backgroundColor": "#ffffff"
@@ -65,7 +66,13 @@
           "savePhotosPermission": "Permita salvar cópia das fotos de vistoria na galeria do aparelho quando ativado nas configurações."
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Permita o acesso às fotos do aparelho para importar imagens para a vistoria da ARPE."
+        }
+      ]
     ],
     "extra": {
       "eas": {

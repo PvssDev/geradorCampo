@@ -196,3 +196,22 @@ export function resolverUriPorNomeArquivo(
   const encontrada = fotos.find((f) => f.nomeArquivo === nomeArquivo);
   return encontrada?.localUri;
 }
+
+export function montarAcervoFotosUnico<
+  T extends { readonly id: string; readonly localUri: string }
+>(...listas: readonly (readonly T[])[]): T[] {
+  const vistosUri = new Set<string>();
+  const vistosId = new Set<string>();
+  const resultado: T[] = [];
+
+  for (const lista of listas) {
+    for (const foto of lista) {
+      if (!ehUriFotoReal(foto.localUri)) continue;
+      if (vistosUri.has(foto.localUri) || vistosId.has(foto.id)) continue;
+      vistosUri.add(foto.localUri);
+      vistosId.add(foto.id);
+      resultado.push(foto);
+    }
+  }
+  return resultado;
+}

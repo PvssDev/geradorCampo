@@ -33,6 +33,8 @@ Thumbs.db
 # Agentes IA / Skills locais
 .agents/
 ref/
+*firebase-adminsdk*.json
+google-services.json
 supabase/migrations/002_seed_test_users.sql
 __pycache__/
 *.pyc

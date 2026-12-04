@@ -22,7 +22,10 @@ import {
   FotoOcorrenciaAlvo,
   podeRelacionarOcorrencia,
 } from "../../domain/rules/domainRules";
-import { resolverUriPorNomeArquivo } from "../../domain/rules/watermarkRules";
+import {
+  montarAcervoFotosUnico,
+  resolverUriPorNomeArquivo,
+} from "../../domain/rules/watermarkRules";
 import { useMobileStore } from "../../application/store/useMobileStore";
 import { toast } from "../../application/store/useToastStore";
 import { ARPE_COLORS, getConcessionTheme } from "../theme/colors";
@@ -34,7 +37,10 @@ import {
   FotoPreviewModal,
   SimulatedPhotoDraft,
 } from "../components/inicio/FotoPreviewModal";
-import { EscolherFotoOrigemModal } from "../components/inicio/EscolherFotoOrigemModal";
+import {
+  AcervoFotoOption,
+  EscolherFotoOrigemModal,
+} from "../components/inicio/EscolherFotoOrigemModal";
 import { RelacionarFotoFluxoModal } from "../components/inicio/RelacionarFotoFluxoModal";
 import { ClassificarOcorrenciaModal } from "../components/inicio/ClassificarOcorrenciaModal";
 import { OcorrenciaDetalheRelacaoModal } from "../components/inicio/OcorrenciaDetalheRelacaoModal";
@@ -86,9 +92,13 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
     [vistorias, activeVistoriaId]
   );
 
-  const todasFotosApp = useMemo(
-    () => vistorias.flatMap((v) => v.fotos),
-    [vistorias]
+  const fotosAcervoApp = useMemo(
+    () =>
+      montarAcervoFotosUnico<AcervoFotoOption>(
+        galeriaFotos,
+        vistorias.flatMap((v) => v.fotos)
+      ),
+    [galeriaFotos, vistorias]
   );
 
   const [photoDraft, setPhotoDraft] = useState<SimulatedPhotoDraft | null>(null);
@@ -526,7 +536,7 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
 
           <EscolherFotoOrigemModal
             visible={escolherOrigemVisible}
-            fotosGaleriaApp={galeriaFotos.length > 0 ? galeriaFotos : todasFotosApp}
+            fotosGaleriaApp={fotosAcervoApp}
             accentColor={theme.primary}
             accentSoft={theme.primarySoft}
             onClose={() => setEscolherOrigemVisible(false)}

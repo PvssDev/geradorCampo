@@ -1,6 +1,7 @@
 import { NativeModules, Platform, Share } from "react-native";
 import * as FileSystem from "expo-file-system";
 import * as ImageManipulator from "expo-image-manipulator";
+import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
@@ -368,5 +369,97 @@ export const mediaService = {
       });
     }
     return { sharedCount: reais.length, mode: "fallback_text" };
+  },
+
+  /**
+   * Abre a galeria nativa do celular/navegador, comprime a imagem (<= 1600px, JPEG 80%)
+   * e copia para o sandbox privado do app sem gerar Base64.
+   */
+  async importarFotoDaGaleriaCelular(): Promise<
+    | {
+        readonly ok: true;
+        readonly nomeArquivo: string;
+        readonly localUri: string;
+        readonly tamanhoKb: number;
+        readonly horario: string;
+      }
+    | { readonly ok: false; readonly motivo: "cancelado" | "sem_permissao" }
+  > {
+    if (Platform.OS !== "web") {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        return { ok: false, motivo: "sem_permissao" };
+      }
+    }
+
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: false,
+      quality: 0.85,
+    });
+
+    if (res.canceled || !res.assets?.length) {
+      return { ok: false, motivo: "cancelado" };
+    }
+
+    const asset = res.assets[0];
+    const seq = Math.floor(100 + Math.random() * 899);
+    const nomeArquivo = `CELULAR_${Date.now()}_${seq}.jpg`;
+    const horario = new Date().toLocaleTimeString("pt-BR", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
+    const manipActions: ImageManipulator.Action[] = [];
+    if (
+      asset.width &&
+      asset.height &&
+      Math.max(asset.width, asset.height) > LADO_MAXIMO_FOTO_PX
+    ) {
+      if (asset.width >= asset.height) {
+        manipActions.push({ resize: { width: LADO_MAXIMO_FOTO_PX } });
+      } else {
+        manipActions.push({ resize: { height: LADO_MAXIMO_FOTO_PX } });
+      }
+    }
+
+    const comprimida = await ImageManipulator.manipulateAsync(
+      asset.uri,
+      manipActions,
+      {
+        compress: 0.8,
+        format: ImageManipulator.SaveFormat.JPEG,
+      }
+    );
+
+    const dirPrivado = getPrivateGalleryDir();
+    if (!dirPrivado) {
+      return {
+        ok: true,
+        nomeArquivo,
+        localUri: comprimida.uri,
+        tamanhoKb: 195,
+        horario,
+      };
+    }
+
+    await FileSystem.makeDirectoryAsync(dirPrivado, { intermediates: true });
+    const destino = `${dirPrivado}${nomeArquivo}`;
+    await FileSystem.copyAsync({ from: comprimida.uri, to: destino });
+    await FileSystem.deleteAsync(comprimida.uri, { idempotent: true }).catch(
+      () => undefined
+    );
+
+    const info = await FileSystem.getInfoAsync(destino);
+    const sizeBytes = info.exists && "size" in info ? info.size : 195 * 1024;
+    const tamanhoKb = Math.max(1, Math.round(sizeBytes / 1024));
+
+    return {
+      ok: true,
+      nomeArquivo,
+      localUri: destino,
+      tamanhoKb,
+      horario,
+    };
   },
 };

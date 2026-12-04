@@ -185,9 +185,7 @@ export const NuvemAcoesModal: React.FC<NuvemAcoesModalProps> = ({
               style={[styles.primaryBtn, { backgroundColor: theme.primary }]}
             >
               <DownloadCloud size={16} color={ARPE_COLORS.white} />
-              <Text style={styles.primaryBtnText}>
-                Puxar para local (apaga da nuvem)
-              </Text>
+              <Text style={styles.primaryBtnText}>Puxar para local</Text>
             </AnimatedScalePressable>
           )}
 

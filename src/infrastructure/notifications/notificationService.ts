@@ -7,8 +7,10 @@ import { authorizedFetch, carregarSessaoSalva } from "../auth/secureAuthService"
 
 const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "") ?? "";
+const EAS_PROJECT_ID = "eaf81eb0-72f5-4823-a69c-bf44f357550e";
 
 let _canalConfigurado = false;
+let _ultimoTokenRegistrado: string | null = null;
 
 try {
   if (Platform.OS !== "web") {
@@ -86,5 +88,41 @@ export async function buscarNotificacoesServidor(
     return data.notificacoes ?? [];
   } catch {
     return [];
+  }
+}
+
+export async function registrarPushTokenServidor(): Promise<void> {
+  if (Platform.OS === "web") return;
+  if (!API_BASE_URL || API_BASE_URL.includes("sua-api-arpe")) return;
+  const session = await carregarSessaoSalva();
+  if (!session?.accessToken || session.accessToken.startsWith("local-dev-")) {
+    return;
+  }
+
+  try {
+    await configurarCanalNotificacoes();
+    const tokenResp = await Notifications.getExpoPushTokenAsync({
+      projectId: EAS_PROJECT_ID,
+    });
+    const expoPushToken = tokenResp?.data?.trim();
+    if (!expoPushToken || expoPushToken === _ultimoTokenRegistrado) return;
+
+    const res = await authorizedFetch(
+      `${API_BASE_URL}/api/sync/push-token`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expo_push_token: expoPushToken,
+          plataforma: Platform.OS,
+        }),
+      },
+      session.accessToken
+    );
+    if (res.ok) {
+      _ultimoTokenRegistrado = expoPushToken;
+    }
+  } catch {
+    // Em Expo Go ou emulador sem Play Services/FCM, segue com polling local
   }
 }

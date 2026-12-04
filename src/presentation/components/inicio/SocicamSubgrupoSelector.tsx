@@ -1,14 +1,28 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
-  Pressable,
+  LayoutAnimation,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
+  UIManager,
   View,
 } from "react-native";
-import { Check, ChevronDown } from "lucide-react-native";
 import { ARPE_COLORS } from "../../theme/colors";
 import { SOCICAM_SUBGRUPOS_NCS } from "../../../domain/config/socicamNcsPadrao";
+import {
+  AnimatedCheckBadge,
+  AnimatedChevron,
+  AnimatedScalePressable,
+  FadeSlideView,
+} from "../common/MotionPrimitives";
+
+if (
+  Platform.OS === "android" &&
+  UIManager.setLayoutAnimationEnabledExperimental
+) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 interface SocicamSubgrupoSelectorProps {
   values: readonly string[];
@@ -17,28 +31,73 @@ interface SocicamSubgrupoSelectorProps {
 }
 
 const LIMITE_INICIAL_SUBGRUPOS = 6;
+const TOLERANCIA_MESMA_LINHA_PX = 12;
 
 export const SocicamSubgrupoSelector: React.FC<
   SocicamSubgrupoSelectorProps
 > = ({ values, onToggle, accentColor }) => {
   const [subgrupoAberto, setSubgrupoAberto] = useState<string | null>(null);
   const [mostrarTodos, setMostrarTodos] = useState(false);
+  const [chipYs, setChipYs] = useState<Readonly<Record<string, number>>>({});
 
   const subgruposVisiveis = mostrarTodos
     ? SOCICAM_SUBGRUPOS_NCS
     : SOCICAM_SUBGRUPOS_NCS.slice(0, LIMITE_INICIAL_SUBGRUPOS);
 
   const grupoSelecionado = subgrupoAberto
-    ? SOCICAM_SUBGRUPOS_NCS.find((g) => g.subgrupo === subgrupoAberto) || null
+    ? subgruposVisiveis.find((g) => g.subgrupo === subgrupoAberto) || null
     : null;
 
   const restantes = SOCICAM_SUBGRUPOS_NCS.length - LIMITE_INICIAL_SUBGRUPOS;
+
+  const insertAfterSubgrupo = useMemo(() => {
+    if (!grupoSelecionado) return null;
+    const yAlvo = chipYs[grupoSelecionado.subgrupo];
+    if (yAlvo === undefined) return grupoSelecionado.subgrupo;
+
+    let ultimoNaLinha = grupoSelecionado.subgrupo;
+    for (const g of subgruposVisiveis) {
+      const yg = chipYs[g.subgrupo];
+      if (yg !== undefined && Math.abs(yg - yAlvo) <= TOLERANCIA_MESMA_LINHA_PX) {
+        ultimoNaLinha = g.subgrupo;
+      }
+    }
+    return ultimoNaLinha;
+  }, [grupoSelecionado, chipYs, subgruposVisiveis]);
+
+  const animarLayout = () => {
+    LayoutAnimation.configureNext(
+      LayoutAnimation.create(
+        220,
+        LayoutAnimation.Types.easeInEaseOut,
+        LayoutAnimation.Properties.opacity
+      )
+    );
+  };
+
+  const handleToggleGrupo = (subgrupo: string) => {
+    animarLayout();
+    setSubgrupoAberto((prev) => (prev === subgrupo ? null : subgrupo));
+  };
+
+  const handleToggleMostrarTodos = () => {
+    animarLayout();
+    setMostrarTodos((prev) => !prev);
+  };
+
+  const handleChipLayout = (subgrupo: string, y: number) => {
+    setChipYs((prev) => {
+      const atual = prev[subgrupo];
+      if (atual !== undefined && Math.abs(atual - y) < 2) return prev;
+      return { ...prev, [subgrupo]: y };
+    });
+  };
 
   return (
     <View style={styles.container}>
       <Text style={styles.label}>IRREGULARIDADES DO TERMINAL (SOCICAM) *</Text>
 
-      {/* Chips de Subgrupos resumidos */}
+      {/* Chips de Subgrupos resumidos — dropdown abre logo abaixo da linha do grupo tocado */}
       <View style={styles.chipsWrap}>
         {subgruposVisiveis.map((grupo) => {
           const aberto = subgrupoAberto === grupo.subgrupo;
@@ -47,141 +106,152 @@ export const SocicamSubgrupoSelector: React.FC<
           ).length;
 
           return (
-            <Pressable
-              key={grupo.subgrupo}
-              onPress={() =>
-                setSubgrupoAberto((prev) =>
-                  prev === grupo.subgrupo ? null : grupo.subgrupo
-                )
-              }
-              style={[
-                styles.chip,
-                aberto && {
-                  backgroundColor: accentColor,
-                  borderColor: accentColor,
-                },
-                !aberto &&
-                  qtdSelecionadas > 0 && {
-                    borderColor: accentColor,
-                    backgroundColor: `${accentColor}12`,
-                  },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  aberto && styles.chipTextActive,
-                  !aberto && qtdSelecionadas > 0 && { color: accentColor },
-                ]}
-              >
-                {grupo.labelCurto}
-              </Text>
+            <React.Fragment key={grupo.subgrupo}>
               <View
-                style={[
-                  styles.countPill,
-                  aberto && styles.countPillActive,
-                  !aberto &&
-                    qtdSelecionadas > 0 && { backgroundColor: accentColor },
-                ]}
+                onLayout={(e) =>
+                  handleChipLayout(grupo.subgrupo, e.nativeEvent.layout.y)
+                }
               >
-                <Text
+                <AnimatedScalePressable
+                  onPress={() => handleToggleGrupo(grupo.subgrupo)}
+                  scaleTo={0.96}
                   style={[
-                    styles.countText,
-                    (aberto || qtdSelecionadas > 0) && styles.countTextActive,
+                    styles.chip,
+                    aberto && {
+                      backgroundColor: accentColor,
+                      borderColor: accentColor,
+                    },
+                    !aberto &&
+                      qtdSelecionadas > 0 && {
+                        borderColor: accentColor,
+                        backgroundColor: `${accentColor}12`,
+                      },
                   ]}
                 >
-                  {qtdSelecionadas > 0
-                    ? `${qtdSelecionadas}/${grupo.ncs.length}`
-                    : grupo.ncs.length}
-                </Text>
+                  <Text
+                    style={[
+                      styles.chipText,
+                      aberto && styles.chipTextActive,
+                      !aberto && qtdSelecionadas > 0 && { color: accentColor },
+                    ]}
+                  >
+                    {grupo.labelCurto}
+                  </Text>
+                  <View
+                    style={[
+                      styles.countPill,
+                      aberto && styles.countPillActive,
+                      !aberto &&
+                        qtdSelecionadas > 0 && { backgroundColor: accentColor },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.countText,
+                        (aberto || qtdSelecionadas > 0) &&
+                          styles.countTextActive,
+                      ]}
+                    >
+                      {qtdSelecionadas > 0
+                        ? `${qtdSelecionadas}/${grupo.ncs.length}`
+                        : grupo.ncs.length}
+                    </Text>
+                  </View>
+                  <AnimatedChevron
+                    open={aberto}
+                    color={
+                      aberto
+                        ? ARPE_COLORS.white
+                        : qtdSelecionadas > 0
+                        ? accentColor
+                        : ARPE_COLORS.textMuted
+                    }
+                  />
+                </AnimatedScalePressable>
               </View>
-              <ChevronDown
-                size={13}
-                color={
-                  aberto
-                    ? ARPE_COLORS.white
-                    : qtdSelecionadas > 0
-                    ? accentColor
-                    : ARPE_COLORS.textMuted
-                }
-                style={aberto ? { transform: [{ rotate: "180deg" }] } : undefined}
-              />
-            </Pressable>
+
+              {grupoSelecionado && insertAfterSubgrupo === grupo.subgrupo && (
+                <View style={styles.inlineDropdownWrap}>
+                  <FadeSlideView
+                    animKey={grupoSelecionado.subgrupo}
+                    duration={220}
+                    distance={-6}
+                  >
+                    <View style={styles.dropdownBox}>
+                      <Text style={styles.dropdownHeader}>
+                        {grupoSelecionado.subgrupo} · Não Conformidades Padrão
+                      </Text>
+                      <ScrollView
+                        nestedScrollEnabled
+                        style={styles.dropdownScroll}
+                        contentContainerStyle={styles.dropdownContent}
+                      >
+                        {grupoSelecionado.ncs.map((nc) => {
+                          const selected = values.includes(nc.texto);
+                          const meta = [
+                            nc.criticidade,
+                            nc.referencia ? `Ref. ${nc.referencia}` : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ");
+
+                          return (
+                            <AnimatedScalePressable
+                              key={nc.texto}
+                              onPress={() => onToggle(nc.texto)}
+                              scaleTo={0.985}
+                              style={[
+                                styles.optionItem,
+                                selected && {
+                                  backgroundColor: `${accentColor}14`,
+                                  borderColor: `${accentColor}40`,
+                                },
+                              ]}
+                            >
+                              <View style={styles.optionTextWrap}>
+                                <Text
+                                  style={[
+                                    styles.optionTitle,
+                                    selected && { color: accentColor },
+                                  ]}
+                                >
+                                  {nc.texto}
+                                </Text>
+                                {meta !== "" && (
+                                  <Text style={styles.optionSubtitle}>
+                                    {meta}
+                                  </Text>
+                                )}
+                              </View>
+                              <AnimatedCheckBadge
+                                visible={selected}
+                                color={accentColor}
+                                size={18}
+                              />
+                            </AnimatedScalePressable>
+                          );
+                        })}
+                      </ScrollView>
+                    </View>
+                  </FadeSlideView>
+                </View>
+              )}
+            </React.Fragment>
           );
         })}
       </View>
 
       {restantes > 0 && (
-        <Pressable
-          onPress={() => setMostrarTodos((prev) => !prev)}
+        <AnimatedScalePressable
+          onPress={handleToggleMostrarTodos}
+          scaleTo={0.96}
           style={styles.moreBtn}
         >
           <Text style={[styles.moreText, { color: accentColor }]}>
             {mostrarTodos ? "Ver menos subgrupos" : `+ Mais (${restantes})`}
           </Text>
-          <ChevronDown
-            size={13}
-            color={accentColor}
-            style={
-              mostrarTodos ? { transform: [{ rotate: "180deg" }] } : undefined
-            }
-          />
-        </Pressable>
-      )}
-
-      {/* Lista suspensa abaixo ao clicar em um subgrupo */}
-      {grupoSelecionado && (
-        <View style={styles.dropdownBox}>
-          <Text style={styles.dropdownHeader}>
-            {grupoSelecionado.subgrupo} · Não Conformidades Padrão
-          </Text>
-          <ScrollView
-            nestedScrollEnabled
-            style={styles.dropdownScroll}
-            contentContainerStyle={styles.dropdownContent}
-          >
-            {grupoSelecionado.ncs.map((nc) => {
-              const selected = values.includes(nc.texto);
-              const meta = [
-                nc.criticidade,
-                nc.referencia ? `Ref. ${nc.referencia}` : "",
-              ]
-                .filter(Boolean)
-                .join(" · ");
-
-              return (
-                <Pressable
-                  key={nc.texto}
-                  onPress={() => onToggle(nc.texto)}
-                  style={[
-                    styles.optionItem,
-                    selected && {
-                      backgroundColor: `${accentColor}14`,
-                      borderColor: `${accentColor}40`,
-                    },
-                  ]}
-                >
-                  <View style={styles.optionTextWrap}>
-                    <Text
-                      style={[
-                        styles.optionTitle,
-                        selected && { color: accentColor },
-                      ]}
-                    >
-                      {nc.texto}
-                    </Text>
-                    {meta !== "" && (
-                      <Text style={styles.optionSubtitle}>{meta}</Text>
-                    )}
-                  </View>
-                  {selected && (
-                    <Check size={16} color={accentColor} strokeWidth={2.5} />
-                  )}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
+          <AnimatedChevron open={mostrarTodos} color={accentColor} />
+        </AnimatedScalePressable>
       )}
     </View>
   );
@@ -248,6 +318,11 @@ const styles = StyleSheet.create({
   moreText: {
     fontSize: 11,
     fontWeight: "800",
+  },
+  inlineDropdownWrap: {
+    width: "100%",
+    marginTop: 2,
+    marginBottom: 4,
   },
   dropdownBox: {
     borderRadius: 14,

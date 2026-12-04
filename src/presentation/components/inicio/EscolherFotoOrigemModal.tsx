@@ -1,6 +1,15 @@
-import React, { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { ArrowLeft, FolderOpen, Images, Smartphone, X } from "lucide-react-native";
+import { toast } from "../../../application/store/useToastStore";
+import { mediaService } from "../../../infrastructure/media/mediaService";
 import { ARPE_COLORS } from "../../theme/colors";
 import { RADII, SPACING, TOUCH_TARGET_MIN } from "../../theme/tokens";
 import {
@@ -37,24 +46,50 @@ export const EscolherFotoOrigemModal: React.FC<EscolherFotoOrigemModalProps> = (
   onSelectPhoto,
 }) => {
   const [modoGaleriaApp, setModoGaleriaApp] = useState(false);
+  const [importandoCelular, setImportandoCelular] = useState(false);
+
+  useEffect(() => {
+    if (!visible) {
+      setModoGaleriaApp(false);
+      setImportandoCelular(false);
+    }
+  }, [visible]);
 
   const handleClose = () => {
+    if (importandoCelular) return;
     setModoGaleriaApp(false);
     onClose();
   };
 
-  const handlePickFromPhone = () => {
-    const seq = Math.floor(10 + Math.random() * 89);
-    const horario = new Date().toLocaleTimeString("pt-BR", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    setModoGaleriaApp(false);
-    onSelectPhoto({
-      nomeArquivo: `CELULAR_IMG_${seq}.jpg`,
-      horario,
-      tamanhoKb: 204,
-    });
+  const handlePickFromPhone = async () => {
+    if (importandoCelular) return;
+    setImportandoCelular(true);
+    try {
+      const res = await mediaService.importarFotoDaGaleriaCelular();
+      if (!res.ok) {
+        if (res.motivo === "sem_permissao") {
+          toast.error(
+            "Permissão necessária",
+            "Autorize o acesso às fotos do aparelho nas configurações."
+          );
+        }
+        return;
+      }
+      setModoGaleriaApp(false);
+      onSelectPhoto({
+        nomeArquivo: res.nomeArquivo,
+        localUri: res.localUri,
+        tamanhoKb: res.tamanhoKb,
+        horario: res.horario,
+      });
+    } catch {
+      toast.error(
+        "Erro ao importar foto",
+        "Não foi possível abrir a galeria do dispositivo."
+      );
+    } finally {
+      setImportandoCelular(false);
+    }
   };
 
   const handlePickFromAppGallery = (foto: AcervoFotoOption) => {
@@ -99,31 +134,37 @@ export const EscolherFotoOrigemModal: React.FC<EscolherFotoOrigemModalProps> = (
       {!modoGaleriaApp ? (
         <FadeSlideView animKey="origin-choices" distance={6} style={styles.choicesStack}>
           <AnimatedScalePressable
-            onPress={handlePickFromPhone}
+            onPress={() => void handlePickFromPhone()}
+            disabled={importandoCelular}
             style={styles.originBtn}
           >
             <View style={[styles.iconBox, { backgroundColor: accentSoft }]}>
-              <Smartphone size={20} color={accentColor} />
+              {importandoCelular ? (
+                <ActivityIndicator size="small" color={accentColor} />
+              ) : (
+                <Smartphone size={20} color={accentColor} />
+              )}
             </View>
             <View style={styles.originText}>
               <Text style={styles.originTitle}>Escolher do celular</Text>
               <Text style={styles.originSub}>
-                Importa uma imagem do dispositivo para o sandbox privado (simulado)
+                {importandoCelular
+                  ? "Abrindo galeria do aparelho..."
+                  : "Seleciona uma imagem da galeria do dispositivo"}
               </Text>
             </View>
           </AnimatedScalePressable>
 
           <AnimatedScalePressable
             onPress={() => setModoGaleriaApp(true)}
+            disabled={importandoCelular}
             style={styles.originBtn}
           >
             <View style={[styles.iconBox, { backgroundColor: accentSoft }]}>
               <Images size={20} color={accentColor} />
             </View>
             <View style={styles.originText}>
-              <Text style={styles.originTitle}>
-                Galeria do aplicativo ({fotosGaleriaApp.length})
-              </Text>
+              <Text style={styles.originTitle}>Galeria do aplicativo</Text>
               <Text style={styles.originSub}>
                 Seleciona entre fotos já registradas localmente no app
               </Text>
@@ -140,33 +181,35 @@ export const EscolherFotoOrigemModal: React.FC<EscolherFotoOrigemModalProps> = (
               </Text>
             </View>
           ) : (
-            <ScrollView
+            <FlatList
+              data={fotosGaleriaApp}
+              keyExtractor={(item) => `${item.id}_${item.localUri}`}
+              numColumns={2}
               style={styles.gridScroll}
               contentContainerStyle={styles.gridContent}
+              columnWrapperStyle={styles.gridRow}
               showsVerticalScrollIndicator={false}
-            >
-              {fotosGaleriaApp.map((f) => (
+              renderItem={({ item }) => (
                 <AnimatedScalePressable
-                  key={f.id}
-                  onPress={() => handlePickFromAppGallery(f)}
+                  onPress={() => handlePickFromAppGallery(item)}
                   style={styles.galleryItem}
                 >
                   <SimulatedPhotoThumb
-                    nomeArquivo={f.nomeArquivo}
-                    localUri={f.localUri}
+                    nomeArquivo={item.nomeArquivo}
+                    localUri={item.localUri}
                     accentColor={accentColor}
                     accentSoft={accentSoft}
-                    size={64}
+                    size={72}
                   />
                   <Text style={styles.galleryName} numberOfLines={1}>
-                    {f.nomeArquivo}
+                    {item.nomeArquivo}
                   </Text>
                   <Text style={styles.galleryMeta}>
-                    {f.tamanhoKb} KB · {f.capturadaEm}
+                    {item.tamanhoKb} KB · {item.capturadaEm}
                   </Text>
                 </AnimatedScalePressable>
-              ))}
-            </ScrollView>
+              )}
+            />
           )}
         </FadeSlideView>
       )}
@@ -241,22 +284,25 @@ const styles = StyleSheet.create({
     textAlign: "center",
     color: ARPE_COLORS.textSecondary,
   },
-  gridScroll: { maxHeight: 300 },
-  gridContent: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
-  },
+  gridScroll: { maxHeight: 320 },
+  gridContent: { gap: 10, paddingBottom: 4 },
+  gridRow: { gap: 10 },
   galleryItem: {
-    width: "47.5%",
+    flex: 1,
+    maxWidth: "48.5%",
     padding: SPACING.sm,
     borderRadius: RADII.md,
     borderWidth: 1,
     borderColor: ARPE_COLORS.border,
+    backgroundColor: ARPE_COLORS.white,
     alignItems: "center",
     gap: 4,
   },
-  galleryName: { fontSize: 11.5, fontWeight: "700", color: ARPE_COLORS.textPrimary },
+  galleryName: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: ARPE_COLORS.textPrimary,
+    textAlign: "center",
+  },
   galleryMeta: { fontSize: 10.5, color: ARPE_COLORS.textMuted },
 });
-
