@@ -302,20 +302,22 @@ export const TabFadeView: React.FC<{
  * Barra de progresso contínua e minimalista para os 3 passos da Aba Início.
  */
 export const WizardProgressBar: React.FC<{
-  currentStep: 1 | 2 | 3;
+  currentStep: number;
+  totalSteps?: number;
   accentColor: string;
-}> = ({ currentStep, accentColor }) => {
+}> = ({ currentStep, totalSteps = 3, accentColor }) => {
   const [trackWidth, setTrackWidth] = useState(0);
-  const progress = useRef(new Animated.Value(currentStep / 3)).current;
+  const ratio = Math.max(0, Math.min(1, currentStep / Math.max(1, totalSteps)));
+  const progress = useRef(new Animated.Value(ratio)).current;
 
   useEffect(() => {
     Animated.timing(progress, {
-      toValue: currentStep / 3,
+      toValue: ratio,
       duration: 280,
       easing: FLUID_EASE,
       useNativeDriver: NATIVE_DRIVER,
     }).start();
-  }, [currentStep, progress]);
+  }, [ratio, progress]);
 
   const translateX =
     trackWidth > 0

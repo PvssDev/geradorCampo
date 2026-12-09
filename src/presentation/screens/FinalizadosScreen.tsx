@@ -10,13 +10,14 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import NetInfo from "@react-native-community/netinfo";
-import { CheckCircle2, Cloud, HardDrive, ShieldCheck } from "lucide-react-native";
+import { CheckCircle2, Cloud, HardDrive, ShieldCheck, WifiOff } from "lucide-react-native";
 import { VistoriaSessionEntity } from "../../domain/entities/types";
 import {
   filtrarVistoriasFinalizadas,
   resolverModoRede,
 } from "../../domain/rules/domainRules";
 import { useAuthStore } from "../../application/store/useAuthStore";
+import { useHiddenCacheStore } from "../../application/store/useHiddenCacheStore";
 import { useMobileStore } from "../../application/store/useMobileStore";
 import { toast } from "../../application/store/useToastStore";
 import { NuvemVistoriaItem } from "../../infrastructure/sync/syncEngine";
@@ -24,6 +25,7 @@ import { ARPE_COLORS } from "../theme/colors";
 import { RADII, SPACING, TOUCH_TARGET_MIN } from "../theme/tokens";
 import { AnimatedValueText, FadeSlideView } from "../components/common/MotionPrimitives";
 import { WifiStatusPill } from "../components/finalizados/WifiStatusPill";
+import { HiddenCacheStatusWheel } from "../components/finalizados/HiddenCacheStatusWheel";
 import { FinalizadoCard } from "../components/finalizados/FinalizadoCard";
 import { FinalizadoDetalheModal } from "../components/finalizados/FinalizadoDetalheModal";
 import { NuvemAcoesModal } from "../components/finalizados/NuvemAcoesModal";
@@ -89,6 +91,8 @@ export const FinalizadosScreen: React.FC<FinalizadosScreenProps> = ({
   const apagarVistoriaDaNuvem = useMobileStore((s) => s.apagarVistoriaDaNuvem);
   const redirecionarVistoriaNuvem = useMobileStore((s) => s.redirecionarVistoriaNuvem);
   const perfilAtual = useAuthStore((s) => s.session?.perfil);
+  const definirOnlineCache = useHiddenCacheStore((s) => s.definirOnlineCache);
+  const sincronizarCacheOculto = useHiddenCacheStore((s) => s.sincronizarCacheOculto);
 
   const [aba, setAba] = useState<AbaFinalizados>("local");
   const [detalheId, setDetalheId] = useState<string | null>(null);
@@ -106,6 +110,7 @@ export const FinalizadosScreen: React.FC<FinalizadosScreenProps> = ({
       const syncWebNet = () => {
         const connected = navigator.onLine;
         setDeviceConnected(connected);
+        definirOnlineCache(connected);
         if (networkMode !== "offline_manual") {
           setNetworkMode(resolverModoRede(false, connected));
         }
@@ -123,18 +128,20 @@ export const FinalizadosScreen: React.FC<FinalizadosScreenProps> = ({
         state.isConnected && state.isInternetReachable !== false
       );
       setDeviceConnected(connected);
+      definirOnlineCache(connected);
       if (networkMode !== "offline_manual") {
         setNetworkMode(resolverModoRede(false, connected));
       }
     });
     return () => unsubscribe();
-  }, [networkMode, setNetworkMode]);
+  }, [networkMode, setNetworkMode, definirOnlineCache]);
 
   useEffect(() => {
-    if (aba === "nuvem") {
+    if (aba === "nuvem" && deviceConnected) {
       void carregarVistoriasNuvem();
+      void sincronizarCacheOculto();
     }
-  }, [aba, carregarVistoriasNuvem]);
+  }, [aba, deviceConnected, carregarVistoriasNuvem, sincronizarCacheOculto]);
 
   const finalizadas = useMemo(
     () => filtrarVistoriasFinalizadas(vistorias),
@@ -240,10 +247,16 @@ export const FinalizadosScreen: React.FC<FinalizadosScreenProps> = ({
           </View>
         </View>
 
-        <WifiStatusPill
-          mode={networkMode}
-          onToggleOfflineManual={handleToggleOfflineManual}
-        />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          {aba === "nuvem" ? (
+            <HiddenCacheStatusWheel />
+          ) : (
+            <WifiStatusPill
+              mode={networkMode}
+              onToggleOfflineManual={handleToggleOfflineManual}
+            />
+          )}
+        </View>
       </View>
 
       <View style={styles.tabsBar}>
@@ -256,7 +269,7 @@ export const FinalizadosScreen: React.FC<FinalizadosScreenProps> = ({
             color={aba === "local" ? ARPE_COLORS.white : ARPE_COLORS.textSecondary}
           />
           <Text style={[styles.tabText, aba === "local" && styles.tabTextActive]}>
-            Local ({finalizadasLocais.length})
+            Local
           </Text>
         </Pressable>
 
@@ -269,7 +282,7 @@ export const FinalizadosScreen: React.FC<FinalizadosScreenProps> = ({
             color={aba === "nuvem" ? ARPE_COLORS.white : ARPE_COLORS.textSecondary}
           />
           <Text style={[styles.tabText, aba === "nuvem" && styles.tabTextActive]}>
-            Nuvem ({nuvemVistorias.length})
+            Nuvem
           </Text>
         </Pressable>
       </View>
@@ -308,6 +321,14 @@ export const FinalizadosScreen: React.FC<FinalizadosScreenProps> = ({
               />
             )}
           />
+        ) : !deviceConnected ? (
+          <FadeSlideView distance={10} duration={220} style={styles.emptyBox}>
+            <WifiOff size={32} color="#d97706" />
+            <Text style={styles.emptyTitle}>Sem acesso à internet</Text>
+            <Text style={styles.emptySub}>
+              Conecte-se ao Wi-Fi ou 4G para visualizar as vistorias da nuvem.
+            </Text>
+          </FadeSlideView>
         ) : (
           <FlatList
             data={nuvemVistorias}

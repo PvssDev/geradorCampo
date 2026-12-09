@@ -38,6 +38,10 @@ import {
 } from "../common/MotionPrimitives";
 import { ChipSelectorGroup } from "../common/ChipSelectorGroup";
 import { SocicamSubgrupoSelector } from "./SocicamSubgrupoSelector";
+import {
+  FullscreenPhotoSlide,
+  GaleriaFotoViewerModal,
+} from "../galeria/GaleriaFotoViewerModal";
 import { TODOS_TEXTOS_NCS_SOCICAM } from "../../../domain/config/socicamNcsPadrao";
 import { SimulatedPhotoThumb } from "../common/SimulatedPhotoThumb";
 import { SimulatedPhotoDraft } from "./FotoPreviewModal";
@@ -59,6 +63,10 @@ interface ClassificarOcorrenciaModalProps {
   localSessao: string;
   proximoSequencial: number;
   photoDraft: SimulatedPhotoDraft | null;
+  fotoAnterior?: {
+    readonly nomeArquivo: string;
+    readonly localUri?: string;
+  } | null;
   fotosVistoria?: readonly FotoMidiaEntity[];
   editingOcorrencia?: OcorrenciaEntity | null;
   editingTarget?: FotoOcorrenciaAlvo;
@@ -83,6 +91,7 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
   localSessao,
   proximoSequencial,
   photoDraft,
+  fotoAnterior = null,
   fotosVistoria = [],
   editingOcorrencia = null,
   editingTarget = "principal",
@@ -122,6 +131,27 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
   const [constatacao, setConstatacao] = useState<string>("");
   const [analiseArpe, setAnaliseArpe] = useState<string>("");
   const [erro, setErro] = useState<string>("");
+  const [fullscreenIdx, setFullscreenIdx] = useState<number | null>(null);
+
+  const compareSlides: FullscreenPhotoSlide[] =
+    isMonitoring && fotoAnterior
+      ? [
+          {
+            id: `anterior-${fotoAnterior.nomeArquivo}`,
+            badgeLabel: "Foto Anterior (Base)",
+            badgeColor: accentColor,
+            nomeArquivo: fotoAnterior.nomeArquivo,
+            localUri: fotoAnterior.localUri,
+          },
+          {
+            id: `nova-${fotoBannerNome || "FOTO_ATUAL.jpg"}`,
+            badgeLabel: "Nova Foto Confirmada",
+            badgeColor: ARPE_COLORS.statusSanada,
+            nomeArquivo: fotoBannerNome || "FOTO_ATUAL.jpg",
+            localUri: fotoBannerUri,
+          },
+        ]
+      : [];
 
   useEffect(() => {
     if (!visible) return;
@@ -211,18 +241,12 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
     }
 
     if (isMonitoring) {
-      if (!posConcessionaria.trim() || !constatacao.trim() || !analiseArpe.trim()) {
-        const msg = `Preencha ${cfg.labelPosicionamento}, Constatação em Campo e Análise Regulatória.`;
-        setErro(msg);
-        toast.error("Campos obrigatórios", msg);
-        return;
-      }
       const identMon = codificacao.trim() || `NC ${String(proximoSequencial).padStart(3, "0")}`;
       onSalvar({
         tipoAchado: "NC",
         identificacao: identMon,
         codificacao: codificacao.trim() || undefined,
-        descricao: constatacao.trim(),
+        descricao: constatacao.trim() || identMon,
         pista: tipoRelatorio !== "SOCICAM" ? pista.trim() || undefined : undefined,
         trecho: tipoRelatorio !== "SOCICAM" ? trecho.trim() || undefined : undefined,
         direcaoFaixa: tipoRelatorio === "CRA" ? direcaoFaixa : undefined,
@@ -234,13 +258,6 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
         fotoAtualNome: photoDraft?.nomeArquivo ?? editingOcorrencia?.fotoAtualNome,
         legendaAnterior: legendaFoto.trim() || undefined,
       });
-      return;
-    }
-
-    if (siglas.length === 0 && !codificacao.trim()) {
-      const msg = "Selecione ao menos uma sigla/irregularidade ou preencha a codificação.";
-      setErro(msg);
-      toast.error("Preenchimento incompleto", msg);
       return;
     }
 
@@ -289,32 +306,87 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
         </Pressable>
       </View>
 
-      {fotoBannerNome && (
-        <FadeSlideView delay={30} distance={6} style={styles.photoConfirmedBanner}>
-          <SimulatedPhotoThumb
-            nomeArquivo={fotoBannerNome}
-            localUri={fotoBannerUri}
-            accentColor={accentColor}
-            accentSoft={ARPE_COLORS.surfaceMuted}
-            size={48}
-          />
-          <View style={styles.photoBannerTextWrap}>
-            <View style={styles.photoBannerTitleRow}>
-              <ImageIcon size={14} color={ARPE_COLORS.statusSanada} />
-              <Text style={styles.photoConfirmedText} numberOfLines={1}>
+      {fotoBannerNome &&
+        (isMonitoring && fotoAnterior ? (
+          <View style={styles.compareStack}>
+            <AnimatedScalePressable
+              onPress={() => setFullscreenIdx(0)}
+              style={styles.photoAnteriorBanner}
+            >
+              <SimulatedPhotoThumb
+                nomeArquivo={fotoAnterior.nomeArquivo}
+                localUri={fotoAnterior.localUri}
+                accentColor={accentColor}
+                accentSoft={ARPE_COLORS.surfaceMuted}
+                size={48}
+              />
+              <View style={styles.photoBannerTextWrap}>
+                <View style={styles.photoBannerTitleRow}>
+                  <ImageIcon size={14} color={ARPE_COLORS.textSecondary} />
+                  <Text style={styles.photoAnteriorText} numberOfLines={1}>
+                    Foto anterior: {fotoAnterior.nomeArquivo}
+                  </Text>
+                </View>
+                <Text style={styles.photoAnteriorSub}>
+                  Base do relatório anterior · Toque para ampliar
+                </Text>
+              </View>
+            </AnimatedScalePressable>
+
+            <AnimatedScalePressable
+              onPress={() => setFullscreenIdx(1)}
+              style={styles.photoConfirmedBanner}
+            >
+              <SimulatedPhotoThumb
+                nomeArquivo={fotoBannerNome}
+                localUri={fotoBannerUri}
+                accentColor={accentColor}
+                accentSoft={ARPE_COLORS.surfaceMuted}
+                size={48}
+              />
+              <View style={styles.photoBannerTextWrap}>
+                <View style={styles.photoBannerTitleRow}>
+                  <ImageIcon size={14} color={ARPE_COLORS.statusSanada} />
+                  <Text style={styles.photoConfirmedText} numberOfLines={1}>
+                    {photoDraft
+                      ? `Nova foto confirmada: ${fotoBannerNome}`
+                      : `Nova foto: ${fotoBannerNome}`}
+                  </Text>
+                </View>
+                <Text style={styles.photoBannerSub}>
+                  {photoDraft
+                    ? `${photoDraft.tamanhoKb} KB · ${photoDraft.horario} · Toque para ampliar`
+                    : "Evidência vinculada · Toque para ampliar"}
+                </Text>
+              </View>
+            </AnimatedScalePressable>
+          </View>
+        ) : (
+          <FadeSlideView delay={30} distance={6} style={styles.photoConfirmedBanner}>
+            <SimulatedPhotoThumb
+              nomeArquivo={fotoBannerNome}
+              localUri={fotoBannerUri}
+              accentColor={accentColor}
+              accentSoft={ARPE_COLORS.surfaceMuted}
+              size={48}
+            />
+            <View style={styles.photoBannerTextWrap}>
+              <View style={styles.photoBannerTitleRow}>
+                <ImageIcon size={14} color={ARPE_COLORS.statusSanada} />
+                <Text style={styles.photoConfirmedText} numberOfLines={1}>
+                  {photoDraft
+                    ? `Foto confirmada: ${fotoBannerNome}`
+                    : `Foto: ${fotoBannerNome}`}
+                </Text>
+              </View>
+              <Text style={styles.photoBannerSub}>
                 {photoDraft
-                  ? `Foto confirmada: ${fotoBannerNome}`
-                  : `Foto: ${fotoBannerNome}`}
+                  ? `${photoDraft.tamanhoKb} KB · ${photoDraft.horario} · Sandbox local`
+                  : "Evidência vinculada · Sandbox local"}
               </Text>
             </View>
-            <Text style={styles.photoBannerSub}>
-              {photoDraft
-                ? `${photoDraft.tamanhoKb} KB · ${photoDraft.horario} · Sandbox local`
-                : "Evidência vinculada · Sandbox local"}
-            </Text>
-          </View>
-        </FadeSlideView>
-      )}
+          </FadeSlideView>
+        ))}
 
       <ScrollView
         style={styles.scrollArea}
@@ -334,7 +406,7 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
             />
           ) : (
             <ChipSelectorGroup
-              label="Situação *"
+              label="Situação"
               options={SITUACOES}
               value={situacao}
               onChange={(v) => setSituacao(v as SituacaoNC)}
@@ -342,7 +414,7 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
             />
           )}
 
-          {tipoRelatorio !== "SOCICAM" && (
+          {!isMonitoring && tipoRelatorio !== "SOCICAM" && (
             <>
               {!isEditingRelated && (
                 <>
@@ -382,16 +454,14 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
             </>
           )}
 
-          <View style={styles.fieldGroup}>
-            <View style={styles.labelWithAction}>
-              <Text style={styles.label}>
-                {isMonitoring
-                  ? "CODIFICAÇÃO / NC ANTERIOR"
-                  : tipoRelatorio === "SOCICAM"
-                  ? "CODIFICAÇÃO / IDENTIFICAÇÃO (OPCIONAL)"
-                  : "CODIFICAÇÃO"}
-              </Text>
-              {!isMonitoring && (
+          {!isMonitoring && (
+            <View style={styles.fieldGroup}>
+              <View style={styles.labelWithAction}>
+                <Text style={styles.label}>
+                  {tipoRelatorio === "SOCICAM"
+                    ? "CODIFICAÇÃO / IDENTIFICAÇÃO (OPCIONAL)"
+                    : "CODIFICAÇÃO"}
+                </Text>
                 <AnimatedScalePressable
                   onPress={() => {
                     const code = sugerirCodificacaoPorConcessao(
@@ -407,23 +477,23 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
                   <Wand2 size={12} color={accentColor} />
                   <Text style={[styles.suggestText, { color: accentColor }]}>Sugerir</Text>
                 </AnimatedScalePressable>
-              )}
+              </View>
+              <TextInput
+                value={codificacao}
+                onChangeText={(v) => {
+                  setCodificacao(v);
+                  if (erro) setErro("");
+                }}
+                placeholder={
+                  tipoRelatorio === "SOCICAM"
+                    ? "Opcional (usa a irregularidade selecionada)"
+                    : sugerirCodificacaoPorConcessao(tipoRelatorio, anoAtual, proximoSequencial)
+                }
+                placeholderTextColor={ARPE_COLORS.textMuted}
+                style={[styles.input, styles.monoInput]}
+              />
             </View>
-            <TextInput
-              value={codificacao}
-              onChangeText={(v) => {
-                setCodificacao(v);
-                if (erro) setErro("");
-              }}
-              placeholder={
-                tipoRelatorio === "SOCICAM"
-                  ? "Opcional (usa a irregularidade selecionada)"
-                  : sugerirCodificacaoPorConcessao(tipoRelatorio, anoAtual, proximoSequencial)
-              }
-              placeholderTextColor={ARPE_COLORS.textMuted}
-              style={[styles.input, styles.monoInput]}
-            />
-          </View>
+          )}
         </FadeSlideView>
 
         <FadeSlideView delay={95} distance={6} style={styles.sectionStack}>
@@ -439,7 +509,7 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
                 <ChipSelectorGroup
                   multiple
                   compact
-                  label={`Patologias / Irregularidades (Siglas ${tipoRelatorio}) *`}
+                  label={`Patologias / Irregularidades (Siglas ${tipoRelatorio})`}
                   options={optionsSiglas}
                   values={siglas}
                   onToggle={toggleSigla}
@@ -514,7 +584,7 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
                 />
               </View>
               <View style={styles.fieldGroup}>
-                <Text style={styles.label}>{cfg.labelPosicionamento.toUpperCase()} *</Text>
+                <Text style={styles.label}>{cfg.labelPosicionamento.toUpperCase()}</Text>
                 <TextInput
                   value={posConcessionaria}
                   onChangeText={(v) => { setPosConcessionaria(v); if (erro) setErro(""); }}
@@ -525,7 +595,7 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
                 />
               </View>
               <View style={styles.fieldGroup}>
-                <Text style={styles.label}>CONSTATAÇÃO EM CAMPO *</Text>
+                <Text style={styles.label}>CONSTATAÇÃO EM CAMPO</Text>
                 <TextInput
                   value={constatacao}
                   onChangeText={(v) => { setConstatacao(v); if (erro) setErro(""); }}
@@ -536,7 +606,7 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
                 />
               </View>
               <View style={styles.fieldGroup}>
-                <Text style={styles.label}>ANÁLISE REGULATÓRIA *</Text>
+                <Text style={styles.label}>ANÁLISE REGULATÓRIA</Text>
                 <TextInput
                   value={analiseArpe}
                   onChangeText={(v) => { setAnaliseArpe(v); if (erro) setErro(""); }}
@@ -566,6 +636,13 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
           {isEditing ? "Salvar Alterações" : "Salvar Ocorrência"}
         </Text>
       </AnimatedScalePressable>
+
+      <GaleriaFotoViewerModal
+        visible={fullscreenIdx !== null}
+        slides={compareSlides}
+        initialIndex={fullscreenIdx ?? 0}
+        onClose={() => setFullscreenIdx(null)}
+      />
     </AnimatedModalBox>
   );
 };
@@ -591,6 +668,22 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  compareStack: {
+    gap: 8,
+  },
+  photoAnteriorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: RADII.md,
+    backgroundColor: ARPE_COLORS.surfaceMuted,
+    borderWidth: 1,
+    borderColor: ARPE_COLORS.border,
+  },
+  photoAnteriorText: { fontSize: 12, fontWeight: "700", color: ARPE_COLORS.textPrimary },
+  photoAnteriorSub: { fontSize: 11, color: ARPE_COLORS.textMuted },
   photoConfirmedBanner: {
     flexDirection: "row",
     alignItems: "center",

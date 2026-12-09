@@ -10,6 +10,7 @@ import {
   TipoRelatorio,
   VistoriaSessionEntity,
 } from "../../domain/entities/types";
+import type { CloudMirrorVistoriaItem } from "../../domain/rules/monitoringRules";
 
 export type SqlBindValue = string | number | null;
 
@@ -153,6 +154,12 @@ CREATE TABLE IF NOT EXISTS app_preferences (
   valor TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS cloud_cache_vistorias (
+  id TEXT PRIMARY KEY NOT NULL,
+  dados_json TEXT NOT NULL,
+  atualizado_em TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_ocorrencias_vistoria ON ocorrencias(vistoria_id);
 CREATE INDEX IF NOT EXISTS idx_fotos_vistoria_id ON fotos_vistoria(vistoria_id);
 CREATE INDEX IF NOT EXISTS idx_sync_queue_status ON sync_queue(vistoria_id, status);
@@ -227,6 +234,21 @@ export class LocalSqliteRepository {
     const galeriaRows = await driver.getAllAsync<GaleriaFotoRow>(
       "SELECT * FROM galeria_fotos ORDER BY ordem_idx ASC"
     );
+    const monBasePrefRows = await driver.getAllAsync<AppPreferenceRow>(
+      "SELECT chave, valor FROM app_preferences WHERE chave = ?",
+      ["mon_base_map_v1"]
+    );
+    let monBaseMap: Record<string, VistoriaSessionEntity["monitoramentoBase"]> = {};
+    if (monBasePrefRows[0]?.valor) {
+      try {
+        monBaseMap = JSON.parse(monBasePrefRows[0].valor) as Record<
+          string,
+          VistoriaSessionEntity["monitoramentoBase"]
+        >;
+      } catch {
+        monBaseMap = {};
+      }
+    }
 
     const ocorrenciasPorVistoria = new Map<string, OcorrenciaEntity[]>();
     for (const row of ocorrenciaRows) {
@@ -259,6 +281,7 @@ export class LocalSqliteRepository {
       lifecycleStatus: row.lifecycle_status,
       syncStandby: row.sync_standby === 1,
       fiscalizacao: JSON.parse(row.fiscalizacao_json) as FiscalizacaoEntity,
+      monitoramentoBase: monBaseMap[row.id],
       ocorrencias: ocorrenciasPorVistoria.get(row.id) ?? [],
       fotos: fotosPorVistoria.get(row.id) ?? [],
       totalAnteriorMonitoramento: row.total_anterior_mon,
@@ -412,6 +435,17 @@ export class LocalSqliteRepository {
             ]
           );
         }
+
+        const monBaseMap: Record<string, VistoriaSessionEntity["monitoramentoBase"]> = {};
+        for (const v of snapshot.vistorias) {
+          if (v.monitoramentoBase) {
+            monBaseMap[v.id] = v.monitoramentoBase;
+          }
+        }
+        await driver.runAsync(
+          "INSERT OR REPLACE INTO app_preferences (chave, valor) VALUES (?, ?)",
+          ["mon_base_map_v1", JSON.stringify(monBaseMap)]
+        );
       });
 
       return true;
@@ -515,6 +549,64 @@ export class LocalSqliteRepository {
           ["pending", vistoriaId]
         );
       });
+    });
+  }
+
+  async listarCacheOculto(): Promise<CloudMirrorVistoriaItem[]> {
+    const driver = await this.ensureDriver();
+    if (!driver) return [];
+    const rows = await driver.getAllAsync<{ readonly dados_json: string }>(
+      "SELECT dados_json FROM cloud_cache_vistorias ORDER BY atualizado_em DESC"
+    );
+    const out: CloudMirrorVistoriaItem[] = [];
+    for (const r of rows) {
+      try {
+        out.push(JSON.parse(r.dados_json) as CloudMirrorVistoriaItem);
+      } catch {
+        // ignora registro corrompido
+      }
+    }
+    return out;
+  }
+
+  async salvarItemCacheOculto(item: CloudMirrorVistoriaItem): Promise<void> {
+    return this.enqueueWrite(async () => {
+      const driver = await this.ensureDriver();
+      if (!driver) return;
+      await driver.runAsync(
+        "INSERT OR REPLACE INTO cloud_cache_vistorias (id, dados_json, atualizado_em) VALUES (?, ?, ?)",
+        [item.id, JSON.stringify(item), item.atualizadoEm]
+      );
+    });
+  }
+
+  async removerCacheOcultoExceto(
+    idsAtivos: readonly string[]
+  ): Promise<CloudMirrorVistoriaItem[]> {
+    return this.enqueueWrite(async () => {
+      const driver = await this.ensureDriver();
+      if (!driver) return [];
+      const ativosSet = new Set(idsAtivos);
+      const atuais = await driver.getAllAsync<{
+        readonly id: string;
+        readonly dados_json: string;
+      }>("SELECT id, dados_json FROM cloud_cache_vistorias");
+
+      const removidos: CloudMirrorVistoriaItem[] = [];
+      for (const row of atuais) {
+        if (!ativosSet.has(row.id)) {
+          await driver.runAsync(
+            "DELETE FROM cloud_cache_vistorias WHERE id = ?",
+            [row.id]
+          );
+          try {
+            removidos.push(JSON.parse(row.dados_json) as CloudMirrorVistoriaItem);
+          } catch {
+            // ignora
+          }
+        }
+      }
+      return removidos;
     });
   }
 }

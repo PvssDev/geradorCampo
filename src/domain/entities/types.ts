@@ -61,6 +61,7 @@ export interface GaleriaFotoEntity {
 export interface OcorrenciaEntity {
   readonly numero: number;
   readonly idFiscalizacao: string;
+  readonly ncOrigemId?: string;
   readonly tipoAchado: TipoAchado;
   readonly identificacao: string;
   readonly codificacao?: string;
@@ -76,8 +77,17 @@ export interface OcorrenciaEntity {
   readonly situacao: SituacaoNC;
   readonly fotoAtualNome?: string;
   readonly fotoAnteriorRef?: string;
+  readonly fotoReferenciaUri?: string;
   readonly legendaAnterior?: string;
+  readonly constatacaoAnterior?: string;
+  readonly comparada?: boolean;
   readonly relacionamento?: RelacionamentoOcorrenciaEntity;
+}
+
+export interface MonitoramentoBaseRef {
+  readonly baseVistoriaId: string;
+  readonly fiscalizacaoOrigem: string;
+  readonly ciclo: number;
 }
 
 export interface VistoriaSessionEntity {
@@ -90,6 +100,7 @@ export interface VistoriaSessionEntity {
   readonly lifecycleStatus: SessionLifecycleStatus;
   readonly syncStandby: boolean;
   readonly fiscalizacao: FiscalizacaoEntity;
+  readonly monitoramentoBase?: MonitoramentoBaseRef;
   readonly ocorrencias: readonly OcorrenciaEntity[];
   readonly fotos: readonly FotoMidiaEntity[];
   readonly totalAnteriorMonitoramento: number;

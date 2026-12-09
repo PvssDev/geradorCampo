@@ -1,8 +1,10 @@
 import React, { useEffect } from "react";
-import { Alert, AppState } from "react-native";
+import { Alert, AppState, Platform } from "react-native";
+import NetInfo from "@react-native-community/netinfo";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useAuthStore } from "./src/application/store/useAuthStore";
+import { useHiddenCacheStore } from "./src/application/store/useHiddenCacheStore";
 import { useMobileStore } from "./src/application/store/useMobileStore";
 import { useNotificationStore } from "./src/application/store/useNotificationStore";
 import {
@@ -29,10 +31,16 @@ export default function App() {
   const limparNotificacoes = useNotificationStore(
     (s) => s.limparNotificacoes
   );
+  const hidratarCacheOculto = useHiddenCacheStore((s) => s.hidratarCacheOculto);
+  const definirOnlineCache = useHiddenCacheStore((s) => s.definirOnlineCache);
+  const sincronizarCacheOculto = useHiddenCacheStore(
+    (s) => s.sincronizarCacheOculto
+  );
 
   useEffect(() => {
     void hidratarSessao();
     void hidratarBancoLocal();
+    void hidratarCacheOculto();
     void verificarEBaixarAtualizacaoOta().then((res) => {
       if (res.status === "atualizacao_pronta") {
         registrarNotificacaoLocal({
@@ -56,7 +64,7 @@ export default function App() {
         );
       }
     });
-  }, [hidratarSessao, hidratarBancoLocal, registrarNotificacaoLocal]);
+  }, [hidratarSessao, hidratarBancoLocal, hidratarCacheOculto, registrarNotificacaoLocal]);
 
   useEffect(() => {
     if (!session) {
@@ -65,19 +73,52 @@ export default function App() {
     }
     void registrarPushTokenServidor();
     void sincronizarNotificacoes();
+    void sincronizarCacheOculto();
     const timer = setInterval(() => {
       void sincronizarNotificacoes();
     }, 10000);
     const sub = AppState.addEventListener("change", (next) => {
       if (next === "active") {
         void sincronizarNotificacoes();
+        void sincronizarCacheOculto();
       }
     });
+    let unsubNet: (() => void) | undefined;
+    if (Platform.OS !== "web") {
+      unsubNet = NetInfo.addEventListener((state) => {
+        const online = Boolean(
+          state.isConnected && state.isInternetReachable !== false
+        );
+        definirOnlineCache(online);
+        if (online) {
+          void sincronizarCacheOculto();
+        }
+      });
+    } else if (typeof window !== "undefined") {
+      const onOnline = () => {
+        definirOnlineCache(true);
+        void sincronizarCacheOculto();
+      };
+      const onOffline = () => definirOnlineCache(false);
+      window.addEventListener("online", onOnline);
+      window.addEventListener("offline", onOffline);
+      unsubNet = () => {
+        window.removeEventListener("online", onOnline);
+        window.removeEventListener("offline", onOffline);
+      };
+    }
     return () => {
       clearInterval(timer);
       sub.remove();
+      unsubNet?.();
     };
-  }, [session, sincronizarNotificacoes, limparNotificacoes]);
+  }, [
+    session,
+    sincronizarNotificacoes,
+    limparNotificacoes,
+    sincronizarCacheOculto,
+    definirOnlineCache,
+  ]);
 
   return (
     <SafeAreaProvider>

@@ -95,7 +95,7 @@ export const SocicamSubgrupoSelector: React.FC<
 
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>IRREGULARIDADES DO TERMINAL (SOCICAM) *</Text>
+      <Text style={styles.label}>IRREGULARIDADES DO TERMINAL (SOCICAM)</Text>
 
       {/* Chips de Subgrupos resumidos — dropdown abre logo abaixo da linha do grupo tocado */}
       <View style={styles.chipsWrap}>

@@ -45,6 +45,9 @@ import { RelacionarFotoFluxoModal } from "../components/inicio/RelacionarFotoFlu
 import { ClassificarOcorrenciaModal } from "../components/inicio/ClassificarOcorrenciaModal";
 import { OcorrenciaDetalheRelacaoModal } from "../components/inicio/OcorrenciaDetalheRelacaoModal";
 import { FinalizarRelatorioModal } from "../components/inicio/FinalizarRelatorioModal";
+import { StepMonitoramentoBase } from "../components/inicio/StepMonitoramentoBase";
+import { MonitoramentoComparacaoView } from "../components/inicio/MonitoramentoComparacaoView";
+import { MonitoramentoNcDetalheModal } from "../components/inicio/MonitoramentoNcDetalheModal";
 import {
   AnimatedScalePressable,
   AnimatedValueText,
@@ -66,6 +69,7 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
     tipoRelatorio,
     categoriaRelatorio,
     vistorias,
+    draftMonitoramento,
     galeriaFotos,
     activeVistoriaId,
     setWizardStep,
@@ -73,6 +77,10 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
     criarVistoria,
     atualizarDadosVistoria,
     iniciarNovoRelatorioWizard,
+    prepararMonitoramentoBase,
+    iniciarMonitoramentoComBase,
+    salvarComparacaoMonitoramento,
+    apagarComparacaoMonitoramento,
     registrarFotoCapturada,
     adicionarOcorrencia,
     atualizarOcorrencia,
@@ -88,8 +96,11 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
     () =>
       vistorias.find(
         (v) => v.id === activeVistoriaId && v.lifecycleStatus === "em_aberto"
-      ),
-    [vistorias, activeVistoriaId]
+      ) ??
+      (draftMonitoramento && draftMonitoramento.id === activeVistoriaId
+        ? draftMonitoramento
+        : undefined),
+    [vistorias, draftMonitoramento, activeVistoriaId]
   );
 
   const fotosAcervoApp = useMemo(
@@ -113,25 +124,36 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
     number | null
   >(null);
   const [finalizarVisible, setFinalizarVisible] = useState(false);
+  const [comparandoNcNum, setComparandoNcNum] = useState<number | null>(null);
+  const [detalheMonNcNum, setDetalheMonNcNum] = useState<number | null>(null);
 
   const theme = getConcessionTheme(
     vistoriaAtiva?.tipoRelatorio ?? tipoRelatorio,
     vistoriaAtiva?.categoriaRelatorio ?? categoriaRelatorio
   );
 
-  const effectiveStep: 1 | 2 | 3 =
+  const isFlowMonitoramento =
+    (vistoriaAtiva?.categoriaRelatorio ?? categoriaRelatorio) === "Monitoramento";
+
+  const effectiveStep: 1 | 2 | 3 | 4 =
     wizardStep === "modalidade" || (!vistoriaAtiva && wizardStep === "coleta")
       ? 1
       : wizardStep === "dados_iniciais"
-      ? 2
-      : 3;
+        ? 2
+        : wizardStep === "monitoramento_base"
+          ? 3
+          : isFlowMonitoramento
+            ? 4
+            : 3;
 
   const stepKey =
     effectiveStep === 1
       ? "step-1-modalidade"
       : effectiveStep === 2
-      ? "step-2-dados"
-      : `step-3-coleta-${vistoriaAtiva?.id ?? ""}`;
+        ? "step-2-dados"
+        : wizardStep === "monitoramento_base"
+          ? "step-3-monitoramento-base"
+          : `step-coleta-${vistoriaAtiva?.id ?? ""}`;
 
   const temOcorrenciaElegivel = useMemo(
     () =>
@@ -160,11 +182,26 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
     novaOc: Omit<OcorrenciaEntity, "numero" | "idFiscalizacao">
   ) => {
     if (!vistoriaAtiva) return;
+    if (comparandoNcNum !== null) {
+      salvarComparacaoMonitoramento({
+        vistoriaId: vistoriaAtiva.id,
+        ocorrenciaNumero: comparandoNcNum,
+        situacao: novaOc.situacao,
+        legendaAtual: novaOc.legendaAnterior ?? "",
+        posicionamento: novaOc.determinacaoOuInfo,
+        constatacao: novaOc.constatacao,
+        analiseArpe: novaOc.analiseArpe,
+        fotoDraft: photoDraft ?? undefined,
+      });
+      setClassificarVisible(false);
+      setComparandoNcNum(null);
+      setPhotoDraft(null);
+      return;
+    }
     if (editingOcorrenciaNum !== null) {
       atualizarOcorrencia(vistoriaAtiva.id, editingOcorrenciaNum, novaOc);
       setClassificarVisible(false);
       setEditingOcorrenciaNum(null);
-      toast.success("Ocorrência atualizada", "As alterações foram salvas.");
       return;
     }
     const proximoNumero = vistoriaAtiva.ocorrencias.length + 1;
@@ -189,10 +226,6 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
     vincularFotoUltimaOcorrencia(vistoriaAtiva.id, fotoCriada.id, proximoNumero);
     setClassificarVisible(false);
     setPhotoDraft(null);
-    toast.success(
-      `Ocorrência #${String(proximoNumero).padStart(2, "0")} salva`,
-      `${novaOc.tipoAchado} vinculada à foto ${fotoCriada.nomeArquivo}`
-    );
   };
 
   const ocorrenciaEmEdicao = useMemo(
@@ -209,6 +242,33 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
         (o) => o.numero === ocorrenciaSelecionadaNum
       ) ?? null,
     [vistoriaAtiva, ocorrenciaSelecionadaNum]
+  );
+
+  const detalheMonNc = useMemo(
+    () =>
+      vistoriaAtiva?.ocorrencias.find((o) => o.numero === detalheMonNcNum) ??
+      null,
+    [vistoriaAtiva, detalheMonNcNum]
+  );
+
+  const detalheMonFotoAtual = useMemo(
+    () =>
+      detalheMonNc
+        ? vistoriaAtiva?.fotos.find(
+          (f) => f.ocorrenciaNumero === detalheMonNc.numero
+        ) ?? null
+        : null,
+    [vistoriaAtiva, detalheMonNc]
+  );
+
+  const comparandoNcBase = useMemo(
+    () =>
+      comparandoNcNum !== null
+        ? vistoriaAtiva?.ocorrencias.find(
+            (o) => o.numero === comparandoNcNum
+          ) ?? null
+        : null,
+    [vistoriaAtiva, comparandoNcNum]
   );
 
   const renderStepContent = () => {
@@ -236,8 +296,8 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
     if (effectiveStep === 2) {
       const editandoMesmaSessao =
         vistoriaAtiva &&
-        vistoriaAtiva.tipoRelatorio === tipoRelatorio &&
-        vistoriaAtiva.categoriaRelatorio === categoriaRelatorio
+          vistoriaAtiva.tipoRelatorio === tipoRelatorio &&
+          vistoriaAtiva.categoriaRelatorio === categoriaRelatorio
           ? vistoriaAtiva
           : undefined;
 
@@ -266,10 +326,16 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
                 equipe,
                 coordenador,
               });
-              toast.success(
-                "Dados da sessão atualizados",
-                "Suas ocorrências e fotos foram preservadas."
-              );
+            } else if (categoriaRelatorio === "Monitoramento") {
+              prepararMonitoramentoBase({
+                local,
+                cidade,
+                data,
+                periodo,
+                hora,
+                equipe,
+                coordenador,
+              });
             } else {
               criarVistoria({
                 idFiscalizacao: "",
@@ -281,17 +347,43 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
                 equipe,
                 coordenador,
               });
-              toast.success(
-                `Sessão ${tipoRelatorio} · ${categoriaRelatorio} criada`,
-                "Salva em aberto no dispositivo."
-              );
             }
           }}
         />
       );
     }
 
+    if (wizardStep === "monitoramento_base") {
+      return (
+        <StepMonitoramentoBase
+          tipoRelatorio={tipoRelatorio}
+          accentColor={theme.primary}
+          accentSoft={theme.primarySoft}
+          onVoltar={() => setWizardStep("dados_iniciais")}
+          onSelecionarBase={(base) => {
+            iniciarMonitoramentoComBase(base);
+          }}
+        />
+      );
+    }
+
     if (!vistoriaAtiva) return null;
+
+    if (
+      vistoriaAtiva.categoriaRelatorio === "Monitoramento" &&
+      vistoriaAtiva.monitoramentoBase
+    ) {
+      return (
+        <MonitoramentoComparacaoView
+          vistoria={vistoriaAtiva}
+          accentColor={theme.primary}
+          accentSoft={theme.primarySoft}
+          onVoltar={() => setWizardStep("monitoramento_base")}
+          onSelecionarNc={(oc) => setDetalheMonNcNum(oc.numero)}
+          onFinalizar={() => setFinalizarVisible(true)}
+        />
+      );
+    }
     const cfg = CONCESSION_CONFIG[vistoriaAtiva.tipoRelatorio];
 
     return (
@@ -505,6 +597,7 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <WizardProgressBar
         currentStep={effectiveStep}
+        totalSteps={isFlowMonitoramento ? 4 : 3}
         accentColor={theme.primary}
       />
 
@@ -530,7 +623,11 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
             onPhotoCaptured={(draft) => {
               setCameraVisible(false);
               setPhotoDraft(draft);
-              setPreviewVisible(true);
+              if (comparandoNcNum !== null) {
+                setClassificarVisible(true);
+              } else {
+                setPreviewVisible(true);
+              }
             }}
           />
 
@@ -539,11 +636,17 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
             fotosGaleriaApp={fotosAcervoApp}
             accentColor={theme.primary}
             accentSoft={theme.primarySoft}
-            onClose={() => setEscolherOrigemVisible(false)}
+            onClose={() => {
+              setEscolherOrigemVisible(false);
+            }}
             onSelectPhoto={(draft) => {
               setEscolherOrigemVisible(false);
               setPhotoDraft(draft);
-              setPreviewVisible(true);
+              if (comparandoNcNum !== null) {
+                setClassificarVisible(true);
+              } else {
+                setPreviewVisible(true);
+              }
               toast.info("Foto selecionada", draft.nomeArquivo);
             }}
           />
@@ -583,6 +686,16 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
             localSessao={vistoriaAtiva.fiscalizacao.local}
             proximoSequencial={vistoriaAtiva.ocorrencias.length + 1}
             photoDraft={editingOcorrenciaNum !== null ? null : photoDraft}
+            fotoAnterior={
+              comparandoNcBase?.fotoAnteriorRef ||
+              comparandoNcBase?.fotoReferenciaUri
+                ? {
+                    nomeArquivo:
+                      comparandoNcBase.fotoAnteriorRef || "REF_ANTERIOR.jpg",
+                    localUri: comparandoNcBase.fotoReferenciaUri,
+                  }
+                : null
+            }
             fotosVistoria={vistoriaAtiva.fotos}
             editingOcorrencia={ocorrenciaEmEdicao}
             editingTarget={editingTarget}
@@ -590,6 +703,7 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
             onClose={() => {
               setClassificarVisible(false);
               setEditingOcorrenciaNum(null);
+              setComparandoNcNum(null);
             }}
             onSalvar={handleSalvarOcorrenciaComFoto}
             onSalvarEdicaoRelacionada={(params) => {
@@ -601,10 +715,6 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
               });
               setClassificarVisible(false);
               setEditingOcorrenciaNum(null);
-              toast.success(
-                "Ocorrência atualizada",
-                "Fundamento e determinação sincronizados para ambas as fotos."
-              );
             }}
           />
 
@@ -646,6 +756,36 @@ export const InicioWizardScreen: React.FC<InicioWizardScreenProps> = ({
               toast.success(
                 "Ocorrência excluída",
                 "As fotos permanecem seguras na Galeria Local."
+              );
+            }}
+          />
+
+          <MonitoramentoNcDetalheModal
+            visible={detalheMonNc !== null}
+            ocorrencia={detalheMonNc}
+            fotoAtual={detalheMonFotoAtual}
+            tipoRelatorio={vistoriaAtiva.tipoRelatorio}
+            accentColor={theme.primary}
+            accentSoft={theme.primarySoft}
+            onClose={() => setDetalheMonNcNum(null)}
+            onRegistrarFoto={(num) => {
+              setDetalheMonNcNum(null);
+              setComparandoNcNum(num);
+              setCameraVisible(true);
+            }}
+            onEscolherFoto={(num) => {
+              setDetalheMonNcNum(null);
+              setComparandoNcNum(num);
+              setEscolherOrigemVisible(true);
+            }}
+            onApagarComparacao={(num) => {
+              apagarComparacaoMonitoramento({
+                vistoriaId: vistoriaAtiva.id,
+                ocorrenciaNumero: num,
+              });
+              toast.info(
+                "Comparação removida",
+                "Você pode tirar ou escolher outra foto para refazer."
               );
             }}
           />

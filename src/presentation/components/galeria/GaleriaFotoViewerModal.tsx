@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   FlatList,
@@ -24,26 +24,76 @@ import {
 } from "../common/MotionPrimitives";
 import { ZoomablePhotoCanvas } from "./ZoomablePhotoCanvas";
 
+export interface FullscreenPhotoSlide {
+  readonly id: string;
+  readonly badgeLabel: string;
+  readonly badgeColor?: string;
+  readonly nomeArquivo: string;
+  readonly localUri?: string | null;
+  readonly subtitle?: string;
+  readonly fallbackInfo?: string;
+  readonly fallbackBg?: string;
+}
+
 interface GaleriaFotoViewerModalProps {
-  readonly fotos: readonly GaleriaFotoEntity[];
-  readonly initialFotoId: string | null;
+  readonly fotos?: readonly GaleriaFotoEntity[];
+  readonly initialFotoId?: string | null;
+  readonly slides?: readonly FullscreenPhotoSlide[];
+  readonly initialIndex?: number;
+  readonly visible?: boolean;
   readonly onClose: () => void;
-  readonly onShare: (foto: GaleriaFotoEntity) => void;
-  readonly onRequestDelete: (foto: GaleriaFotoEntity) => void;
+  readonly onShare?: (foto: GaleriaFotoEntity) => void;
+  readonly onRequestDelete?: (foto: GaleriaFotoEntity) => void;
 }
 
 export const GaleriaFotoViewerModal: React.FC<GaleriaFotoViewerModalProps> = ({
-  fotos,
-  initialFotoId,
+  fotos = [],
+  initialFotoId = null,
+  slides: slidesProp,
+  initialIndex: initialIndexProp = 0,
+  visible: visibleProp,
   onClose,
   onShare,
   onRequestDelete,
 }) => {
   const { width: winWidth, height: winHeight } = useWindowDimensions();
-  const visible = initialFotoId !== null && fotos.length > 0;
+
+  const slides = useMemo<readonly FullscreenPhotoSlide[]>(() => {
+    if (slidesProp) return slidesProp;
+    return fotos.map((foto) => {
+      const isOrphan = foto.vistoriaId === null;
+      const theme = getGaleriaFotoTheme(foto);
+      return {
+        id: foto.id,
+        badgeLabel: isOrphan
+          ? "Sem vistoria"
+          : `${foto.tipoRelatorio} · ${foto.categoriaRelatorio}`,
+        badgeColor: theme.primary,
+        nomeArquivo: foto.nomeArquivo,
+        localUri: foto.localUri,
+        subtitle: isOrphan
+          ? "Foto sem vistoria vinculada"
+          : `${foto.idFiscalizacao} · ${foto.local}`,
+        fallbackInfo: `${foto.tamanhoKb} KB · ${foto.capturadaEm} · Pasta privada`,
+        fallbackBg: theme.primarySoft,
+      };
+    });
+  }, [slidesProp, fotos]);
+
+  const visible =
+    slidesProp !== undefined
+      ? Boolean(visibleProp && slides.length > 0)
+      : initialFotoId !== null && slides.length > 0;
+
+  const computedInitialIndex = useMemo(() => {
+    if (slidesProp !== undefined) {
+      return Math.max(0, Math.min(slides.length - 1, initialIndexProp));
+    }
+    return Math.max(0, fotos.findIndex((f) => f.id === initialFotoId));
+  }, [slidesProp, slides.length, initialIndexProp, fotos, initialFotoId]);
 
   const [rendered, setRendered] = useState(visible);
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const [currentIndex, setCurrentIndex] = useState(computedInitialIndex);
   const [chromeVisible, setChromeVisible] = useState(true);
   const [isZoomed, setIsZoomed] = useState(false);
 
@@ -52,11 +102,7 @@ export const GaleriaFotoViewerModal: React.FC<GaleriaFotoViewerModalProps> = ({
 
   useEffect(() => {
     if (visible) {
-      const idx = Math.max(
-        0,
-        fotos.findIndex((f) => f.id === initialFotoId)
-      );
-      setCurrentIndex(idx);
+      setCurrentIndex(computedInitialIndex);
       setChromeVisible(true);
       setIsZoomed(false);
       chromeAnim.setValue(1);
@@ -81,7 +127,7 @@ export const GaleriaFotoViewerModal: React.FC<GaleriaFotoViewerModalProps> = ({
         if (finished) setRendered(false);
       });
     }
-  }, [visible, initialFotoId, fotos, rendered, openAnim, chromeAnim]);
+  }, [visible, computedInitialIndex, rendered, openAnim, chromeAnim]);
 
   useEffect(() => {
     Animated.timing(chromeAnim, {
@@ -92,16 +138,15 @@ export const GaleriaFotoViewerModal: React.FC<GaleriaFotoViewerModalProps> = ({
     }).start();
   }, [chromeVisible, chromeAnim]);
 
-  if (!rendered || fotos.length === 0) return null;
+  if (!rendered || slides.length === 0) return null;
 
-  const safeIndex = Math.min(currentIndex, fotos.length - 1);
-  const fotoAtual = fotos[safeIndex];
-  const isOrphan = fotoAtual.vistoriaId === null;
-  const theme = getGaleriaFotoTheme(fotoAtual);
+  const safeIndex = Math.min(currentIndex, slides.length - 1);
+  const slideAtual = slides[safeIndex];
+  const fotoAtual = slidesProp === undefined ? fotos[safeIndex] : undefined;
 
   const handleScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const nextIdx = Math.round(e.nativeEvent.contentOffset.x / winWidth);
-    if (nextIdx >= 0 && nextIdx < fotos.length && nextIdx !== currentIndex) {
+    if (nextIdx >= 0 && nextIdx < slides.length && nextIdx !== currentIndex) {
       setCurrentIndex(nextIdx);
     }
   };
@@ -127,10 +172,12 @@ export const GaleriaFotoViewerModal: React.FC<GaleriaFotoViewerModalProps> = ({
           style={[styles.carouselWrap, { transform: [{ scale: canvasScale }] }]}
         >
           <FlatList
-            data={fotos}
+            data={slides}
             keyExtractor={(item) => item.id}
             horizontal
             pagingEnabled
+            bounces={false}
+            overScrollMode="never"
             scrollEnabled={!isZoomed}
             showsHorizontalScrollIndicator={false}
             initialScrollIndex={safeIndex}
@@ -139,19 +186,16 @@ export const GaleriaFotoViewerModal: React.FC<GaleriaFotoViewerModalProps> = ({
               offset: winWidth * index,
               index,
             })}
-            onScroll={handleScrollEnd}
-            scrollEventThrottle={16}
             onMomentumScrollEnd={handleScrollEnd}
             renderItem={({ item }) => {
-              const itemTheme = getGaleriaFotoTheme(item);
               const temFotoReal = ehUriFotoReal(item.localUri);
-              if (temFotoReal) {
+              if (temFotoReal && item.localUri) {
                 return (
                   <ZoomablePhotoCanvas
                     uri={item.localUri}
                     width={winWidth}
                     height={winHeight}
-                    resetKey={`${fotoAtual.id}-${safeIndex}`}
+                    resetKey={item.id}
                     onSingleTap={() => setChromeVisible((prev) => !prev)}
                     onZoomStateChange={setIsZoomed}
                   />
@@ -170,22 +214,25 @@ export const GaleriaFotoViewerModal: React.FC<GaleriaFotoViewerModalProps> = ({
                       {
                         width: winWidth,
                         height: Math.round(winHeight * 0.68),
-                        backgroundColor: itemTheme.primarySoft,
+                        backgroundColor: item.fallbackBg ?? ARPE_COLORS.surfaceMuted,
                       },
                     ]}
                   >
                     <Camera
                       size={72}
-                      color={itemTheme.primary}
+                      color={item.badgeColor ?? ARPE_COLORS.navy}
                       strokeWidth={1.5}
                     />
                     <Text
-                      style={[styles.canvasFile, { color: itemTheme.primary }]}
+                      style={[
+                        styles.canvasFile,
+                        { color: item.badgeColor ?? ARPE_COLORS.navy },
+                      ]}
                     >
                       {item.nomeArquivo}
                     </Text>
                     <Text style={styles.canvasInfo}>
-                      {item.tamanhoKb} KB · {item.capturadaEm} · Pasta privada
+                      {item.fallbackInfo ?? "Imagem não disponível localmente."}
                     </Text>
                   </View>
                 </Pressable>
@@ -205,19 +252,20 @@ export const GaleriaFotoViewerModal: React.FC<GaleriaFotoViewerModalProps> = ({
           <SafeAreaView edges={["top"]} style={styles.topBar}>
             <View style={styles.topMeta}>
               <View style={styles.topBadgeRow}>
-                <View style={[styles.badge, { backgroundColor: theme.primary }]}>
-                  <Text style={styles.badgeText}>
-                    {isOrphan
-                      ? "Sem vistoria"
-                      : `${fotoAtual.tipoRelatorio} · ${fotoAtual.categoriaRelatorio}`}
-                  </Text>
+                <View
+                  style={[
+                    styles.badge,
+                    { backgroundColor: slideAtual.badgeColor ?? ARPE_COLORS.navy },
+                  ]}
+                >
+                  <Text style={styles.badgeText}>{slideAtual.badgeLabel}</Text>
                 </View>
                 <Text style={styles.counterText}>
-                  {safeIndex + 1} / {fotos.length}
+                  {safeIndex + 1} / {slides.length}
                 </Text>
               </View>
               <Text style={styles.fileName} numberOfLines={1}>
-                {fotoAtual.nomeArquivo}
+                {slideAtual.nomeArquivo}
               </Text>
             </View>
 
@@ -233,41 +281,49 @@ export const GaleriaFotoViewerModal: React.FC<GaleriaFotoViewerModalProps> = ({
         </Animated.View>
 
         {/* Barra inferior flutuante (some suavemente no modo apenas foto) */}
-        <Animated.View
-          pointerEvents={chromeVisible ? "box-none" : "none"}
-          style={[
-            styles.bottomOverlay,
-            { opacity: chromeAnim, transform: [{ translateY: bottomBarY }] },
-          ]}
-        >
-          <SafeAreaView edges={["bottom"]} style={styles.bottomBar}>
-            <Text style={styles.bottomMeta} numberOfLines={1}>
-              {isOrphan
-                ? "Foto sem vistoria vinculada"
-                : `${fotoAtual.idFiscalizacao} · ${fotoAtual.local}`}
-            </Text>
+        {(slideAtual.subtitle || (fotoAtual && (onShare || onRequestDelete))) && (
+          <Animated.View
+            pointerEvents={chromeVisible ? "box-none" : "none"}
+            style={[
+              styles.bottomOverlay,
+              { opacity: chromeAnim, transform: [{ translateY: bottomBarY }] },
+            ]}
+          >
+            <SafeAreaView edges={["bottom"]} style={styles.bottomBar}>
+              {slideAtual.subtitle ? (
+                <Text style={styles.bottomMeta} numberOfLines={1}>
+                  {slideAtual.subtitle}
+                </Text>
+              ) : null}
 
-            <View style={styles.actionsRow}>
-              <AnimatedScalePressable
-                onPress={() => onShare(fotoAtual)}
-                style={styles.iconBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Compartilhar foto"
-              >
-                <Share2 size={22} color={ARPE_COLORS.white} />
-              </AnimatedScalePressable>
+              {fotoAtual && (onShare || onRequestDelete) && (
+                <View style={styles.actionsRow}>
+                  {onShare && (
+                    <AnimatedScalePressable
+                      onPress={() => onShare(fotoAtual)}
+                      style={styles.iconBtn}
+                      accessibilityRole="button"
+                      accessibilityLabel="Compartilhar foto"
+                    >
+                      <Share2 size={22} color={ARPE_COLORS.white} />
+                    </AnimatedScalePressable>
+                  )}
 
-              <AnimatedScalePressable
-                onPress={() => onRequestDelete(fotoAtual)}
-                style={styles.iconBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Apagar foto"
-              >
-                <Trash2 size={22} color={ARPE_COLORS.white} />
-              </AnimatedScalePressable>
-            </View>
-          </SafeAreaView>
-        </Animated.View>
+                  {onRequestDelete && (
+                    <AnimatedScalePressable
+                      onPress={() => onRequestDelete(fotoAtual)}
+                      style={styles.iconBtn}
+                      accessibilityRole="button"
+                      accessibilityLabel="Apagar foto"
+                    >
+                      <Trash2 size={22} color={ARPE_COLORS.white} />
+                    </AnimatedScalePressable>
+                  )}
+                </View>
+              )}
+            </SafeAreaView>
+          </Animated.View>
+        )}
       </Animated.View>
     </Modal>
   );

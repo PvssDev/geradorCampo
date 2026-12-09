@@ -6,10 +6,15 @@ import {
   GaleriaFotoEntity,
   NetworkMode,
   OcorrenciaEntity,
+  SituacaoNC,
   TipoAchado,
   TipoRelatorio,
   VistoriaSessionEntity,
 } from "../../domain/entities/types";
+import {
+  CloudMirrorVistoriaItem,
+  converterNcsBaseParaOcorrencias,
+} from "../../domain/rules/monitoringRules";
 import {
   aplicarEdicaoRelacionamento,
   construirRelacionamentoValidado,
@@ -62,7 +67,21 @@ const INITIAL_GALERIA_FOTOS: readonly GaleriaFotoEntity[] = USAR_SQLITE_NATIVO
     v.fotos.map((f) => criarFotoGaleriaDeVistoria(v, f))
   );
 
-export type WizardStep = "modalidade" | "dados_iniciais" | "coleta";
+export type WizardStep =
+  | "modalidade"
+  | "dados_iniciais"
+  | "monitoramento_base"
+  | "coleta";
+
+export interface PendingMonitoramentoDados {
+  readonly local: string;
+  readonly cidade: string;
+  readonly equipe: string | string[];
+  readonly coordenador: string;
+  readonly data?: string;
+  readonly periodo?: string;
+  readonly hora?: string;
+}
 
 interface MobileAppState {
   dbHydrated: boolean;
@@ -70,6 +89,8 @@ interface MobileAppState {
   isOnline: boolean;
   networkMode: NetworkMode;
   wizardStep: WizardStep;
+  pendingMonitoramentoDados: PendingMonitoramentoDados | null;
+  draftMonitoramento: VistoriaSessionEntity | null;
   usuarioNome: string;
   tipoRelatorio: TipoRelatorio;
   categoriaRelatorio: CategoriaRelatorio;
@@ -86,6 +107,27 @@ interface MobileAppState {
   setNetworkMode: (mode: NetworkMode) => void;
   setWizardStep: (step: WizardStep) => void;
   iniciarNovoRelatorioWizard: () => void;
+  prepararMonitoramentoBase: (dados: PendingMonitoramentoDados) => void;
+  iniciarMonitoramentoComBase: (base: CloudMirrorVistoriaItem) => string;
+  salvarComparacaoMonitoramento: (params: {
+    vistoriaId: string;
+    ocorrenciaNumero: number;
+    situacao: SituacaoNC;
+    legendaAtual: string;
+    posicionamento: string;
+    constatacao: string;
+    analiseArpe: string;
+    fotoDraft?: {
+      readonly nomeArquivo: string;
+      readonly localUri?: string;
+      readonly tamanhoKb: number;
+      readonly horario: string;
+    };
+  }) => void;
+  apagarComparacaoMonitoramento: (params: {
+    vistoriaId: string;
+    ocorrenciaNumero: number;
+  }) => void;
   retomarVistoriaNoWizard: (vistoriaId: string) => void;
   setModalidade: (tipo: TipoRelatorio, categoria: CategoriaRelatorio) => void;
   setActiveVistoriaId: (id: string) => void;
@@ -185,6 +227,8 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
   isOnline: false,
   networkMode: "offline_manual",
   wizardStep: "modalidade",
+  pendingMonitoramentoDados: null,
+  draftMonitoramento: null,
   usuarioNome: "Equipe Técnica CTR",
   tipoRelatorio: "CRA",
   categoriaRelatorio: "Fiscalização",
@@ -258,6 +302,8 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
     set({
       activeVistoriaId: "",
       wizardStep: "modalidade",
+  pendingMonitoramentoDados: null,
+  draftMonitoramento: null,
     }),
 
   retomarVistoriaNoWizard: (vistoriaId) =>
@@ -363,6 +409,199 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
     });
     return newId;
   },
+
+  prepararMonitoramentoBase: (dados) =>
+    set({
+      pendingMonitoramentoDados: dados,
+      wizardStep: "monitoramento_base",
+    }),
+
+  iniciarMonitoramentoComBase: (base) => {
+    const state = get();
+    const dados = state.pendingMonitoramentoDados;
+    const cfg = CONCESSION_CONFIG[state.tipoRelatorio];
+    const now = new Date();
+    const dataBr = dados?.data?.trim() || now.toLocaleDateString("pt-BR");
+    const periodoFinal = dados?.periodo?.trim() || dataBr;
+    const horaAtual = now.toLocaleTimeString("pt-BR", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const horaFinal = cfg.exibeHora ? dados?.hora?.trim() || horaAtual : "";
+    const seq = String(state.vistorias.length + 1).padStart(3, "0");
+    const newId = `v-${state.tipoRelatorio.toLowerCase()}-${Date.now()}-${seq}`;
+    const proximoCiclo = (base.ciclo || 0) + 1;
+
+    const localFinal =
+      state.tipoRelatorio === "SOCICAM"
+        ? dados?.local?.trim() || base.local || cfg.localPadrao
+        : base.local || cfg.localPadrao;
+    const cidadeFinal =
+      state.tipoRelatorio === "SOCICAM"
+        ? localFinal
+        : dados?.cidade?.trim() || cfg.cidadesDisponiveis[0] || "";
+    const equipeTexto = dados
+      ? Array.isArray(dados.equipe)
+        ? dados.equipe.filter(Boolean).join(", ")
+        : dados.equipe.trim()
+      : "";
+
+    const autor = obterAutorAtual();
+    const ocorrenciasBase = converterNcsBaseParaOcorrencias(base);
+    const nova: VistoriaSessionEntity = {
+      id: newId,
+      autorId: autor.autorId,
+      autorUsuario: autor.autorUsuario,
+      autorNome: autor.autorNome,
+      tipoRelatorio: state.tipoRelatorio,
+      categoriaRelatorio: "Monitoramento",
+      lifecycleStatus: "em_aberto",
+      syncStandby: false,
+      fiscalizacao: {
+        idFiscalizacao: `MON-${state.tipoRelatorio}-${base.fiscalizacaoOrigem}-R${proximoCiclo}`,
+        data: dataBr,
+        hora: horaFinal,
+        cidade: cidadeFinal,
+        local: localFinal,
+        pessoalResponsavel: equipeTexto || state.usuarioNome,
+        coordenador:
+          dados?.coordenador?.trim() || "Maria Ângela Albuquerque de Freitas",
+        contrato: cfg.contratoPadrao,
+        periodo: periodoFinal,
+      },
+      monitoramentoBase: {
+        baseVistoriaId: base.id,
+        fiscalizacaoOrigem: base.fiscalizacaoOrigem,
+        ciclo: proximoCiclo,
+      },
+      ocorrencias: ocorrenciasBase,
+      fotos: [],
+      totalAnteriorMonitoramento: ocorrenciasBase.length,
+      syncStatus: "pending",
+      fotosEnviadas: 0,
+      atualizadaEm: `Hoje · ${horaAtual}`,
+    };
+
+    set({
+      draftMonitoramento: nova,
+      activeVistoriaId: newId,
+      pendingMonitoramentoDados: null,
+      wizardStep: "coleta",
+    });
+    return newId;
+  },
+
+  salvarComparacaoMonitoramento: ({
+    vistoriaId,
+    ocorrenciaNumero,
+    situacao,
+    legendaAtual,
+    posicionamento,
+    constatacao,
+    analiseArpe,
+    fotoDraft,
+  }) =>
+    set((state) => {
+      const target =
+        state.vistorias.find((v) => v.id === vistoriaId) ??
+        (state.draftMonitoramento?.id === vistoriaId
+          ? state.draftMonitoramento
+          : undefined);
+      if (!target) return {};
+
+      let fotosAtualizadas = target.fotos;
+      let galeriaAtualizada = state.galeriaFotos;
+      let fotoNomeFinal: string | undefined;
+
+      if (fotoDraft) {
+        const uri =
+          fotoDraft.localUri ??
+          `sandbox://vistorias/${vistoriaId}/${fotoDraft.nomeArquivo}`;
+        const novaFoto: FotoMidiaEntity = {
+          id: `f-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+          nomeArquivo: fotoDraft.nomeArquivo,
+          localUri: uri,
+          tamanhoKb: fotoDraft.tamanhoKb,
+          capturadaEm: fotoDraft.horario,
+          syncStatus: "pending",
+          ocorrenciaNumero,
+        };
+        fotosAtualizadas = [
+          ...target.fotos.filter((f) => f.ocorrenciaNumero !== ocorrenciaNumero),
+          novaFoto,
+        ];
+        fotoNomeFinal = fotoDraft.nomeArquivo;
+
+        const jaNaGaleria = state.galeriaFotos.some((g) => g.localUri === uri);
+        if (!jaNaGaleria) {
+          galeriaAtualizada = [
+            criarFotoGaleriaDeVistoria(target, novaFoto),
+            ...state.galeriaFotos,
+          ];
+        }
+      }
+
+      const atualizada: VistoriaSessionEntity = {
+        ...target,
+        fotos: fotosAtualizadas,
+        ocorrencias: target.ocorrencias.map((oc) =>
+          oc.numero === ocorrenciaNumero
+            ? {
+                ...oc,
+                situacao,
+                comparada: true,
+                fotoAtualNome: fotoNomeFinal ?? oc.fotoAtualNome,
+                legendaAnterior:
+                  legendaAtual.trim() || oc.legendaAnterior || "",
+                determinacaoOuInfo: posicionamento.trim(),
+                constatacao: constatacao.trim(),
+                analiseArpe: analiseArpe.trim(),
+              }
+            : oc
+        ),
+        syncStatus: "pending",
+        atualizadaEm: "Agora",
+      };
+
+      const jaEstaNaLista = state.vistorias.some((v) => v.id === vistoriaId);
+      return {
+        galeriaFotos: galeriaAtualizada,
+        draftMonitoramento:
+          state.draftMonitoramento?.id === vistoriaId
+            ? null
+            : state.draftMonitoramento,
+        vistorias: jaEstaNaLista
+          ? state.vistorias.map((v) => (v.id === vistoriaId ? atualizada : v))
+          : [atualizada, ...state.vistorias],
+      };
+    }),
+
+  apagarComparacaoMonitoramento: ({ vistoriaId, ocorrenciaNumero }) =>
+    set((state) => ({
+      // Preserva state.galeriaFotos intacto (não apaga a foto da galeria!)
+      vistorias: state.vistorias.map((v) => {
+        if (v.id !== vistoriaId) return v;
+        return {
+          ...v,
+          fotos: v.fotos.filter((f) => f.ocorrenciaNumero !== ocorrenciaNumero),
+          ocorrencias: v.ocorrencias.map((oc) =>
+            oc.numero === ocorrenciaNumero
+              ? {
+                  ...oc,
+                  comparada: false,
+                  fotoAtualNome: undefined,
+                  situacao: "Pendente",
+                  determinacaoOuInfo: "",
+                  constatacao: "",
+                  analiseArpe: "",
+                }
+              : oc
+          ),
+          syncStatus: "pending",
+          atualizadaEm: "Agora · Comparação removida",
+        };
+      }),
+    })),
 
   atualizarDadosVistoria: (
     vistoriaId,
