@@ -524,12 +524,16 @@ export const ClassificarOcorrenciaModal: React.FC<ClassificarOcorrenciaModalProp
                   duration={160}
                   style={styles.selectedSiglasBox}
                 >
-                  {siglas.map((s) => (
-                    <Text key={s} style={styles.selectedSiglaLine}>
-                      <Text style={{ fontWeight: "800", color: accentColor }}>{s}</Text>
-                      {` · ${MAP_SIGLAS_OFICIAL[s] || s}`}
-                    </Text>
-                  ))}
+                  {siglas.map((s) => {
+                    const desc = MAP_SIGLAS_OFICIAL[s];
+                    const mostrarDesc = Boolean(desc && desc !== s);
+                    return (
+                      <Text key={s} style={styles.selectedSiglaLine}>
+                        <Text style={{ fontWeight: "800", color: accentColor }}>{s}</Text>
+                        {mostrarDesc ? ` · ${desc}` : ""}
+                      </Text>
+                    );
+                  })}
                 </FadeSlideView>
               )}
 

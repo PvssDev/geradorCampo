@@ -21,6 +21,7 @@ import {
   FadeSlideView,
 } from "../components/common/MotionPrimitives";
 import { SolicitarAcessoModal } from "../components/auth/SolicitarAcessoModal";
+import { APP_VERSION } from "../../domain/config/appReleaseInfo";
 
 const LOGO_INTEIRA = require("../../../assets/logo/logo_inteira.png");
 
@@ -150,6 +151,7 @@ export const LoginScreen: React.FC = () => {
           <Text style={styles.footerNote}>
             Sessão criptografada · Operação 100% offline após login
           </Text>
+          <Text style={styles.versionNote}>Versão {APP_VERSION}</Text>
         </View>
       </KeyboardAvoidingView>
 
@@ -225,4 +227,11 @@ const styles = StyleSheet.create({
   requestLinkText: { fontSize: 12.5, color: ARPE_COLORS.textSecondary },
   requestBold: { fontWeight: "800", color: ARPE_COLORS.navy },
   footerNote: { fontSize: 11, color: ARPE_COLORS.textMuted, textAlign: "center" },
+  versionNote: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: ARPE_COLORS.textMuted,
+    textAlign: "center",
+    marginTop: -12,
+  },
 });

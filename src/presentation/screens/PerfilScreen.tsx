@@ -31,6 +31,8 @@ import {
 } from "../components/common/MotionPrimitives";
 import { ConfiguracoesModal } from "../components/perfil/ConfiguracoesModal";
 import { AprovacoesAcessoModal } from "../components/perfil/AprovacoesAcessoModal";
+import { ReleaseNotesModal } from "../components/perfil/ReleaseNotesModal";
+import { APP_VERSION } from "../../domain/config/appReleaseInfo";
 import { PainelAdmScreen } from "./PainelAdmScreen";
 
 export const PerfilScreen: React.FC = () => {
@@ -41,6 +43,7 @@ export const PerfilScreen: React.FC = () => {
   const galeriaFotos = useMobileStore((s) => s.galeriaFotos);
 
   const [configVisible, setConfigVisible] = useState(false);
+  const [releaseNotesVisible, setReleaseNotesVisible] = useState(false);
   const [aprovacoesVisible, setAprovacoesVisible] = useState(false);
   const [painelAdmAberto, setPainelAdmAberto] = useState(false);
 
@@ -82,12 +85,12 @@ export const PerfilScreen: React.FC = () => {
             <View style={styles.topBarSpacer} />
             <Text style={styles.topBarTitle}>Perfil</Text>
             <AnimatedScalePressable
-              onPress={() => setConfigVisible(true)}
-              style={styles.gearBtn}
+              onPress={() => setReleaseNotesVisible(true)}
+              style={styles.versionBtn}
               accessibilityRole="button"
-              accessibilityLabel="Abrir configurações"
+              accessibilityLabel="Ver notas da atualização"
             >
-              <Settings size={20} color={ARPE_COLORS.white} />
+              <Text style={styles.versionBtnText}>v{APP_VERSION}</Text>
             </AnimatedScalePressable>
           </View>
 
@@ -209,6 +212,11 @@ export const PerfilScreen: React.FC = () => {
         onClose={() => setConfigVisible(false)}
       />
 
+      <ReleaseNotesModal
+        visible={releaseNotesVisible}
+        onClose={() => setReleaseNotesVisible(false)}
+      />
+
       {podeAprovar && (
         <AprovacoesAcessoModal
           visible={aprovacoesVisible}
@@ -268,20 +276,29 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginBottom: SPACING.md,
   },
-  topBarSpacer: { width: TOUCH_TARGET_MIN - 4 },
+  topBarSpacer: { minWidth: 58 },
   topBarTitle: {
     fontSize: 16,
     fontWeight: "700",
     color: ARPE_COLORS.white,
     letterSpacing: 0.3,
   },
-  gearBtn: {
-    width: TOUCH_TARGET_MIN - 4,
-    height: TOUCH_TARGET_MIN - 4,
+  versionBtn: {
+    minWidth: 58,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: RADII.pill,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.1)",
+    backgroundColor: "rgba(255,255,255,0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.22)",
+  },
+  versionBtnText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: ARPE_COLORS.white,
+    letterSpacing: 0.3,
   },
   heroCenter: {
     alignItems: "center",
