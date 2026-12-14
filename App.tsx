@@ -79,6 +79,7 @@ export default function App() {
     }, 10000);
     const sub = AppState.addEventListener("change", (next) => {
       if (next === "active") {
+        void registrarPushTokenServidor();
         void sincronizarNotificacoes();
         void sincronizarCacheOculto();
       }
@@ -91,6 +92,7 @@ export default function App() {
         );
         definirOnlineCache(online);
         if (online) {
+          void registrarPushTokenServidor();
           void sincronizarCacheOculto();
         }
       });

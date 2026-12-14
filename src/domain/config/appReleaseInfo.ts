@@ -7,11 +7,25 @@ export interface ReleaseNoteEntry {
   readonly removido: readonly string[];
 }
 
-export const APP_VERSION = "1.2.1";
+export const APP_VERSION = "1.2.2";
 
 export const APP_RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
   {
     versao: APP_VERSION,
+    data: "14/12/2026",
+    resumo:
+      "Nesta atualização aprimoramos a entrega de notificações mesmo com o aplicativo fechado há bastante tempo e reforçamos o registro automático de alertas ao reconectar à internet.",
+    adicionado: [
+      "Suporte a aviso remoto de nova atualização disponível diretamente na barra de notificações, mesmo com o aplicativo fechado.",
+    ],
+    modificado: [
+      "Envio de notificações com prioridade alta para evitar retenção pelo modo de economia de bateria do Android.",
+      "Reenvio automático do registro de notificações quando o aparelho recupera a conexão ou retorna ao aplicativo.",
+    ],
+    removido: [],
+  },
+  {
+    versao: "1.2.1",
     data: "10/12/2026",
     resumo:
       "Nesta atualização organizamos a seleção de irregularidades da SOCICAM por grupos pais, aprimoramos o monitoramento com base nas vistorias fechadas e tornamos a visualização de fotos mais fluida.",
