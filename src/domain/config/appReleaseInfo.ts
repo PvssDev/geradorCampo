@@ -7,20 +7,33 @@ export interface ReleaseNoteEntry {
   readonly removido: readonly string[];
 }
 
-export const APP_VERSION = "1.2.2";
+export const APP_VERSION = "1.2.3";
 
 export const APP_RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
   {
     versao: APP_VERSION,
     data: "14/12/2026",
     resumo:
-      "Nesta atualização aprimoramos a entrega de notificações mesmo com o aplicativo fechado há bastante tempo e reforçamos o registro automático de alertas ao reconectar à internet.",
+      "Melhorias gerais na entrega de avisos e notas de atualização mais diretas para facilitar o uso em campo.",
     adicionado: [
-      "Suporte a aviso remoto de nova atualização disponível diretamente na barra de notificações, mesmo com o aplicativo fechado.",
+      "Aviso automático quando houver uma nova atualização pronta para o aplicativo.",
     ],
     modificado: [
-      "Envio de notificações com prioridade alta para evitar retenção pelo modo de economia de bateria do Android.",
-      "Reenvio automático do registro de notificações quando o aparelho recupera a conexão ou retorna ao aplicativo.",
+      "Entrega mais rápida dos alertas mesmo quando o aplicativo estiver fechado.",
+      "Textos das novidades simplificados para leitura rápida.",
+    ],
+    removido: [],
+  },
+  {
+    versao: "1.2.2",
+    data: "14/12/2026",
+    resumo:
+      "Ajustes para manter os alertas funcionando corretamente após o aparelho ficar um tempo sem uso ou sem internet.",
+    adicionado: [
+      "Aviso de nova versão do aplicativo diretamente nas notificações do celular.",
+    ],
+    modificado: [
+      "Reconexão automática dos alertas assim que o aparelho volta a ter sinal.",
     ],
     removido: [],
   },
@@ -28,21 +41,21 @@ export const APP_RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
     versao: "1.2.1",
     data: "10/12/2026",
     resumo:
-      "Nesta atualização organizamos a seleção de irregularidades da SOCICAM por grupos pais, aprimoramos o monitoramento com base nas vistorias fechadas e tornamos a visualização de fotos mais fluida.",
+      "Organizamos as irregularidades da SOCICAM por categorias, ajustamos o monitoramento pelas vistorias fechadas e melhoramos a visualização das fotos.",
     adicionado: [
-      "Grupos pais na seleção da SOCICAM (Estrutura Física, Acessibilidade, Sistemas Técnicos, Saneamento, Segurança Operacional e Outros) para localizar ocorrências com mais agilidade.",
-      "Seleção de vistorias fechadas como base para monitoramento em campo, com cache oculto automático e indicador de status.",
-      "Exibição da versão atual do aplicativo na tela de login e no perfil, com acesso às notas de atualização.",
+      "Categorias principais na seleção de irregularidades da SOCICAM para achar os itens mais rápido.",
+      "Escolha de vistorias fechadas como base para realizar novos monitoramentos.",
+      "Número da versão visível na tela de entrada e no perfil, com acesso às novidades.",
     ],
     modificado: [
-      "Visualizador em tela cheia unificado ao padrão da galeria, permitindo deslizar entre a foto anterior e a foto atual.",
-      "Exibição das irregularidades selecionadas na SOCICAM ajustada para mostrar apenas o texto da ocorrência sem duplicação.",
-      "Identificação completa de todas as não conformidades da base de monitoramento, inclusive itens marcados como Sanada.",
+      "Visualização de fotos em tela cheia com deslize entre a foto anterior e a foto atual.",
+      "Correção na lista da SOCICAM para não repetir o nome da irregularidade selecionada.",
+      "Exibição completa de todas as não conformidades da vistoria anterior no monitoramento.",
     ],
     removido: [
-      "Contadores numéricos ao lado das abas Local e Nuvem na tela de Finalizados.",
-      "Avisos repetitivos de confirmação ao salvar ocorrências e rascunhos em campo.",
-      "Botão de modo offline na aba Nuvem e campos redundantes (pista, trecho, direção e codificação) na comparação de monitoramento.",
+      "Números extras ao lado das abas Local e Nuvem em Finalizados.",
+      "Avisos repetidos na tela toda vez que uma ocorrência é salva.",
+      "Campos repetidos durante a comparação de fotos no monitoramento.",
     ],
   },
 ];
