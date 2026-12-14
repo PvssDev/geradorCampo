@@ -25,9 +25,6 @@ export default function App() {
   const sincronizarNotificacoes = useNotificationStore(
     (s) => s.sincronizarNotificacoes
   );
-  const registrarNotificacaoLocal = useNotificationStore(
-    (s) => s.registrarNotificacaoLocal
-  );
   const limparNotificacoes = useNotificationStore(
     (s) => s.limparNotificacoes
   );
@@ -43,12 +40,6 @@ export default function App() {
     void hidratarCacheOculto();
     void verificarEBaixarAtualizacaoOta().then((res) => {
       if (res.status === "atualizacao_pronta") {
-        registrarNotificacaoLocal({
-          id: `ota-${Date.now()}`,
-          tipo: "atualizacao",
-          titulo: "Nova atualização disponível",
-          mensagem: "Uma nova versão do app foi baixada via Wi-Fi/4G e está pronta para aplicar.",
-        });
         Alert.alert(
           "Atualização pronta",
           "Uma nova versão do ARPE Fiscalização foi baixada. Deseja reiniciar agora para aplicar?",
@@ -64,7 +55,7 @@ export default function App() {
         );
       }
     });
-  }, [hidratarSessao, hidratarBancoLocal, hidratarCacheOculto, registrarNotificacaoLocal]);
+  }, [hidratarSessao, hidratarBancoLocal, hidratarCacheOculto]);
 
   useEffect(() => {
     if (!session) {

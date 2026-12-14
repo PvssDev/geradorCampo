@@ -7,11 +7,22 @@ export interface ReleaseNoteEntry {
   readonly removido: readonly string[];
 }
 
-export const APP_VERSION = "1.2.3";
+export const APP_VERSION = "1.2.4";
 
 export const APP_RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
   {
     versao: APP_VERSION,
+    data: "14/12/2026",
+    resumo:
+      "Ajuste para evitar avisos repetidos de atualização ao abrir o aplicativo após já ter recebido a notificação no celular.",
+    adicionado: [],
+    modificado: [
+      "Ao abrir o aplicativo com uma atualização pronta, aparece apenas o aviso para reiniciar e aplicar, sem duplicar a notificação.",
+    ],
+    removido: [],
+  },
+  {
+    versao: "1.2.3",
     data: "14/12/2026",
     resumo:
       "Melhorias gerais na entrega de avisos e notas de atualização mais diretas para facilitar o uso em campo.",

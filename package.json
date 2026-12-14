@@ -1,6 +1,6 @@
 {
   "name": "arpe-relatorios-mobile",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "private": true,
   "main": "index.ts",
   "scripts": {
@@ -9,7 +9,8 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "ios": "expo run:ios"
+    "ios": "expo run:ios",
+    "ota:publish": "node scripts/publish-ota.mjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~4.0.1",
