@@ -7,11 +7,24 @@ export interface ReleaseNoteEntry {
   readonly removido: readonly string[];
 }
 
-export const APP_VERSION = "1.2.4";
+export const APP_VERSION = "1.2.5";
 
 export const APP_RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
   {
     versao: APP_VERSION,
+    data: "15/12/2026",
+    resumo:
+      "Agora a lista de responsáveis e coordenadores é sincronizada pela nuvem com o site, mantendo uma cópia offline no celular.",
+    adicionado: [
+      "Sincronização automática da lista de responsáveis e coordenadores com o sistema web.",
+    ],
+    modificado: [
+      "Novos responsáveis cadastrados no site passam a aparecer no aplicativo ao conectar à internet.",
+    ],
+    removido: [],
+  },
+  {
+    versao: "1.2.4",
     data: "14/12/2026",
     resumo:
       "Ajuste para evitar avisos repetidos de atualização ao abrir o aplicativo após já ter recebido a notificação no celular.",

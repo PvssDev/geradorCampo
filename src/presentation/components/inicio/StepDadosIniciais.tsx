@@ -11,8 +11,13 @@ import {
 import {
   CONCESSION_CONFIG,
   COORDENADORES_OFICIAIS,
+  PessoaCatalogo,
   RESPONSAVEIS_OFICIAIS,
 } from "../../../domain/config/concessionConfig";
+import {
+  obterStaffCatalogoOffline,
+  sincronizarStaffCatalogoNuvem,
+} from "../../../infrastructure/sync/staffCatalogService";
 import {
   CategoriaRelatorio,
   FiscalizacaoEntity,
@@ -90,10 +95,33 @@ export const StepDadosIniciais: React.FC<StepDadosIniciaisProps> = ({
   const [cidade, setCidade] = useState(cfg.cidadesDisponiveis[0] ?? "");
   const [terminal, setTerminal] = useState(isSocicam ? cfg.localPadrao : "");
   const [equipe, setEquipe] = useState<string[]>([]);
+  const [responsaveisList, setResponsaveisList] = useState<readonly PessoaCatalogo[]>(
+    RESPONSAVEIS_OFICIAIS
+  );
+  const [coordenadoresList, setCoordenadoresList] = useState<readonly PessoaCatalogo[]>(
+    COORDENADORES_OFICIAIS
+  );
   const [coordenador, setCoordenador] = useState(
     COORDENADORES_OFICIAIS[0]?.nome ?? ""
   );
   const [erro, setErro] = useState("");
+
+  useEffect(() => {
+    let ativo = true;
+    void obterStaffCatalogoOffline().then((cache) => {
+      if (!ativo) return;
+      setResponsaveisList(cache.responsaveis);
+      setCoordenadoresList(cache.coordenadores);
+    });
+    void sincronizarStaffCatalogoNuvem().then((nuvem) => {
+      if (!ativo) return;
+      setResponsaveisList(nuvem.responsaveis);
+      setCoordenadoresList(nuvem.coordenadores);
+    });
+    return () => {
+      ativo = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (initialFiscalizacao) {
@@ -111,10 +139,10 @@ export const StepDadosIniciais: React.FC<StepDadosIniciaisProps> = ({
       const eqList = (initialFiscalizacao.pessoalResponsavel || "")
         .split(/[,;]/)
         .map((s) => s.trim())
-        .filter((s) => RESPONSAVEIS_OFICIAIS.some((r) => r.nome === s));
+        .filter(Boolean);
       setEquipe(eqList);
       setCoordenador(
-        initialFiscalizacao.coordenador || COORDENADORES_OFICIAIS[0]?.nome || ""
+        initialFiscalizacao.coordenador || coordenadoresList[0]?.nome || ""
       );
       setErro("");
       return;
@@ -271,7 +299,7 @@ export const StepDadosIniciais: React.FC<StepDadosIniciaisProps> = ({
           multiple
           label="Equipe Técnica (Pessoal Responsável) *"
           placeholder="Selecione os responsáveis..."
-          options={RESPONSAVEIS_OFICIAIS.map((r) => ({
+          options={responsaveisList.map((r) => ({
             value: r.nome,
             label: r.nome,
             subtitle: r.funcao,
@@ -289,7 +317,7 @@ export const StepDadosIniciais: React.FC<StepDadosIniciaisProps> = ({
         <SelectSheetField
           label="Coordenador(a)"
           placeholder="Selecione o coordenador..."
-          options={COORDENADORES_OFICIAIS.map((c) => ({
+          options={coordenadoresList.map((c) => ({
             value: c.nome,
             label: c.nome,
             subtitle: c.funcao,
