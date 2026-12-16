@@ -15,6 +15,8 @@ import {
   RefreshCw,
 } from "lucide-react-native";
 import { useHiddenCacheStore } from "../../../application/store/useHiddenCacheStore";
+import { NUVEM_EM_MANUTENCAO } from "../../../domain/config/appReleaseInfo";
+import { toast } from "../../../application/store/useToastStore";
 import { TipoRelatorio } from "../../../domain/entities/types";
 import {
   CloudMirrorVistoriaItem,
@@ -80,7 +82,16 @@ export const StepMonitoramentoBase: React.FC<StepMonitoramentoBaseProps> = ({
         </AnimatedScalePressable>
 
         <AnimatedScalePressable
-          onPress={() => void sincronizarCacheOculto()}
+          onPress={() => {
+            if (NUVEM_EM_MANUTENCAO) {
+              toast.info(
+                "Nuvem em manutenção",
+                "Usando apenas dados salvos no dispositivo."
+              );
+              return;
+            }
+            void sincronizarCacheOculto();
+          }}
           style={[styles.refreshBtn, { borderColor: accentColor }]}
         >
           <RefreshCw size={13} color={accentColor} />

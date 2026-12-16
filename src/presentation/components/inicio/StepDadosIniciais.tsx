@@ -8,6 +8,7 @@ import {
   UserCheck,
   Users,
 } from "lucide-react-native";
+import { NUVEM_EM_MANUTENCAO } from "../../../domain/config/appReleaseInfo";
 import {
   CONCESSION_CONFIG,
   COORDENADORES_OFICIAIS,
@@ -113,11 +114,13 @@ export const StepDadosIniciais: React.FC<StepDadosIniciaisProps> = ({
       setResponsaveisList(cache.responsaveis);
       setCoordenadoresList(cache.coordenadores);
     });
-    void sincronizarStaffCatalogoNuvem().then((nuvem) => {
-      if (!ativo) return;
-      setResponsaveisList(nuvem.responsaveis);
-      setCoordenadoresList(nuvem.coordenadores);
-    });
+    if (!NUVEM_EM_MANUTENCAO) {
+      void sincronizarStaffCatalogoNuvem().then((nuvem) => {
+        if (!ativo) return;
+        setResponsaveisList(nuvem.responsaveis);
+        setCoordenadoresList(nuvem.coordenadores);
+      });
+    }
     return () => {
       ativo = false;
     };

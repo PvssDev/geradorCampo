@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { CONCESSION_CONFIG } from "../../domain/config/concessionConfig";
+import { NUVEM_EM_MANUTENCAO } from "../../domain/config/appReleaseInfo";
 import {
   CategoriaRelatorio,
   FotoMidiaEntity,
@@ -257,6 +258,10 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
   },
 
   carregarVistoriasNuvem: async () => {
+    if (NUVEM_EM_MANUTENCAO) {
+      set({ nuvemLoading: false, nuvemErro: null });
+      return;
+    }
     if (!USAR_SQLITE_NATIVO) return;
     set({ nuvemLoading: true, nuvemErro: null });
     const { syncEngine } =
@@ -900,6 +905,12 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
 
   reabrirVistoria: async (vistoriaId) => {
     const alvo = get().vistorias.find((v) => v.id === vistoriaId);
+    if (NUVEM_EM_MANUTENCAO && USAR_SQLITE_NATIVO && alvo?.syncStatus === "synced") {
+      return {
+        ok: false,
+        erro: "Nuvem em manutenção. Não é possível reabrir vistorias sincronizadas agora.",
+      };
+    }
     if (USAR_SQLITE_NATIVO && alvo?.syncStatus === "synced") {
       const { syncEngine } =
         require("../../infrastructure/sync/syncEngine") as typeof SyncEngineModule;
@@ -933,6 +944,9 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
   },
 
   puxarVistoriaDaNuvem: async (vistoriaId) => {
+    if (NUVEM_EM_MANUTENCAO) {
+      return { ok: false, erro: "Nuvem em manutenção." };
+    }
     const { syncEngine } =
       require("../../infrastructure/sync/syncEngine") as typeof SyncEngineModule;
     const res = await syncEngine.puxarVistoriaDaNuvem(vistoriaId);
@@ -964,6 +978,9 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
   },
 
   apagarVistoriaDaNuvem: async (vistoriaId) => {
+    if (NUVEM_EM_MANUTENCAO) {
+      return { ok: false, erro: "Nuvem em manutenção." };
+    }
     const { syncEngine } =
       require("../../infrastructure/sync/syncEngine") as typeof SyncEngineModule;
     const res = await syncEngine.removerVistoriaDaNuvem(vistoriaId);
@@ -982,6 +999,9 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
   },
 
   redirecionarVistoriaNuvem: async (vistoriaId, novoAutorId) => {
+    if (NUVEM_EM_MANUTENCAO) {
+      return { ok: false, erro: "Nuvem em manutenção." };
+    }
     const { syncEngine } =
       require("../../infrastructure/sync/syncEngine") as typeof SyncEngineModule;
     const res = await syncEngine.redirecionarVistoriaNuvem(vistoriaId, novoAutorId);
@@ -1043,6 +1063,7 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
   },
 
   executarAutoSyncFinalizados: () => {
+    if (NUVEM_EM_MANUTENCAO && USAR_SQLITE_NATIVO) return;
     const state = get();
     const elegiveis = state.vistorias.filter(
       (v) =>

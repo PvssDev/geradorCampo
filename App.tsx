@@ -12,6 +12,7 @@ import {
   verificarEBaixarAtualizacaoOta,
 } from "./src/infrastructure/updates/otaUpdateService";
 import { registrarPushTokenServidor } from "./src/infrastructure/notifications/notificationService";
+import { NUVEM_EM_MANUTENCAO } from "./src/domain/config/appReleaseInfo";
 import { RootNavigator } from "./src/presentation/navigation/RootNavigator";
 import { LoginScreen } from "./src/presentation/screens/LoginScreen";
 import { ArpeSplashOverlay } from "./src/presentation/components/common/ArpeSplashOverlay";
@@ -59,6 +60,7 @@ export default function App() {
       limparNotificacoes();
       return;
     }
+    if (NUVEM_EM_MANUTENCAO) return;
     void registrarPushTokenServidor();
     void sincronizarNotificacoes();
     const timer = setInterval(() => {

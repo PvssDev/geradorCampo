@@ -10,7 +10,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import NetInfo from "@react-native-community/netinfo";
-import { CheckCircle2, Cloud, HardDrive, ShieldCheck, WifiOff } from "lucide-react-native";
+import { CheckCircle2, Cloud, HardDrive, ShieldCheck, WifiOff, Wrench } from "lucide-react-native";
+import { NUVEM_EM_MANUTENCAO } from "../../domain/config/appReleaseInfo";
 import { VistoriaSessionEntity } from "../../domain/entities/types";
 import {
   filtrarVistoriasFinalizadas,
@@ -136,6 +137,7 @@ export const FinalizadosScreen: React.FC<FinalizadosScreenProps> = ({
   }, [networkMode, setNetworkMode, definirOnlineCache]);
 
   useEffect(() => {
+    if (NUVEM_EM_MANUTENCAO) return;
     if (aba === "nuvem" && deviceConnected) {
       void carregarVistoriasNuvem();
     }
@@ -315,10 +317,29 @@ export const FinalizadosScreen: React.FC<FinalizadosScreenProps> = ({
                 vistoria={item}
                 index={index}
                 onPress={setDetalheId}
-                onRetrySync={(v) => sincronizarVistoriaAgora(v.id)}
+                onRetrySync={(v) => {
+                  if (NUVEM_EM_MANUTENCAO) {
+                    toast.info(
+                      "Nuvem em manutenção",
+                      "Sincronização pausada temporariamente."
+                    );
+                    return;
+                  }
+                  sincronizarVistoriaAgora(v.id);
+                }}
               />
             )}
           />
+        ) : NUVEM_EM_MANUTENCAO ? (
+          <FadeSlideView distance={10} duration={220} style={styles.emptyBox}>
+            <Wrench size={32} color="#d97706" />
+            <Text style={styles.emptyTitle}>Nuvem em manutenção</Text>
+            <Text style={styles.emptySub}>
+              A nuvem está temporariamente indisponível para manutenção. Nenhuma
+              requisição está sendo feita e suas vistorias locais continuam
+              salvas com segurança.
+            </Text>
+          </FadeSlideView>
         ) : !deviceConnected ? (
           <FadeSlideView distance={10} duration={220} style={styles.emptyBox}>
             <WifiOff size={32} color="#d97706" />

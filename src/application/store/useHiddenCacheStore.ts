@@ -6,6 +6,7 @@ import {
   CloudMirrorVistoriaItem,
   HiddenCacheWheelStatus,
 } from "../../domain/rules/monitoringRules";
+import { NUVEM_EM_MANUTENCAO } from "../../domain/config/appReleaseInfo";
 import {
   carregarCacheOcultoLocal,
   sincronizarAcervoOcultoDaNuvem,
@@ -89,6 +90,7 @@ export const useHiddenCacheStore = create<HiddenCacheState>((set, get) => ({
   },
 
   sincronizarCacheOculto: async () => {
+    if (NUVEM_EM_MANUTENCAO) return;
     if (get().atualizando) return;
     if (!get().online) {
       await get().hidratarCacheOculto();
@@ -125,6 +127,7 @@ export const useHiddenCacheStore = create<HiddenCacheState>((set, get) => ({
   },
 
   verificarEAtualizarCacheSeMudou: async () => {
+    if (NUVEM_EM_MANUTENCAO) return "offline";
     if (!get().online) return "offline";
     if (get().atualizando) return "ocupado";
 

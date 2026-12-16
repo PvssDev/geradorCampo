@@ -4,6 +4,7 @@ import Svg, { Circle } from "react-native-svg";
 import { Check } from "lucide-react-native";
 import { useHiddenCacheStore } from "../../../application/store/useHiddenCacheStore";
 import { toast } from "../../../application/store/useToastStore";
+import { NUVEM_EM_MANUTENCAO } from "../../../domain/config/appReleaseInfo";
 import { HiddenCacheWheelStatus } from "../../../domain/rules/monitoringRules";
 import { AnimatedScalePressable, NATIVE_DRIVER } from "../common/MotionPrimitives";
 
@@ -80,6 +81,13 @@ export const HiddenCacheStatusWheel: React.FC = () => {
   const strokeDashoffset = CIRCUMFERENCE * (1 - Math.max(0, Math.min(1, progresso)));
 
   const handlePress = async () => {
+    if (NUVEM_EM_MANUTENCAO) {
+      toast.info(
+        "Nuvem em manutenção",
+        "Nenhuma requisição está sendo feita no momento."
+      );
+      return;
+    }
     if (!online || status === "nao_atualizando") {
       toast.info(
         "Sem acesso à internet",
