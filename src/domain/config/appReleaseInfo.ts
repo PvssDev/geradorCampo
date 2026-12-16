@@ -7,7 +7,7 @@ export interface ReleaseNoteEntry {
   readonly removido: readonly string[];
 }
 
-export const APP_VERSION = "1.2.5";
+export const APP_VERSION = "1.2.5.1";
 
 export const APP_RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
   {

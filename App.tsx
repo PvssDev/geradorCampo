@@ -30,9 +30,6 @@ export default function App() {
   );
   const hidratarCacheOculto = useHiddenCacheStore((s) => s.hidratarCacheOculto);
   const definirOnlineCache = useHiddenCacheStore((s) => s.definirOnlineCache);
-  const sincronizarCacheOculto = useHiddenCacheStore(
-    (s) => s.sincronizarCacheOculto
-  );
 
   useEffect(() => {
     void hidratarSessao();
@@ -64,7 +61,6 @@ export default function App() {
     }
     void registrarPushTokenServidor();
     void sincronizarNotificacoes();
-    void sincronizarCacheOculto();
     const timer = setInterval(() => {
       void sincronizarNotificacoes();
     }, 10000);
@@ -72,7 +68,6 @@ export default function App() {
       if (next === "active") {
         void registrarPushTokenServidor();
         void sincronizarNotificacoes();
-        void sincronizarCacheOculto();
       }
     });
     let unsubNet: (() => void) | undefined;
@@ -84,13 +79,11 @@ export default function App() {
         definirOnlineCache(online);
         if (online) {
           void registrarPushTokenServidor();
-          void sincronizarCacheOculto();
         }
       });
     } else if (typeof window !== "undefined") {
       const onOnline = () => {
         definirOnlineCache(true);
-        void sincronizarCacheOculto();
       };
       const onOffline = () => definirOnlineCache(false);
       window.addEventListener("online", onOnline);
@@ -109,7 +102,6 @@ export default function App() {
     session,
     sincronizarNotificacoes,
     limparNotificacoes,
-    sincronizarCacheOculto,
     definirOnlineCache,
   ]);
 

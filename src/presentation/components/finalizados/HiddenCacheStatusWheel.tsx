@@ -34,13 +34,12 @@ function formatarUltimaAtualizacao(iso: string | null): string {
 
 export const HiddenCacheStatusWheel: React.FC = () => {
   const itens = useHiddenCacheStore((s) => s.itens);
-  const totalNuvem = useHiddenCacheStore((s) => s.totalNuvem);
   const atualizando = useHiddenCacheStore((s) => s.atualizando);
   const online = useHiddenCacheStore((s) => s.online);
   const ultimaAtualizacaoIso = useHiddenCacheStore((s) => s.ultimaAtualizacaoIso);
   const obterEstadoRoda = useHiddenCacheStore((s) => s.obterEstadoRoda);
-  const sincronizarCacheOculto = useHiddenCacheStore(
-    (s) => s.sincronizarCacheOculto
+  const verificarEAtualizarCacheSeMudou = useHiddenCacheStore(
+    (s) => s.verificarEAtualizarCacheSeMudou
   );
 
   const { status, progresso } = obterEstadoRoda();
@@ -80,7 +79,7 @@ export const HiddenCacheStatusWheel: React.FC = () => {
 
   const strokeDashoffset = CIRCUMFERENCE * (1 - Math.max(0, Math.min(1, progresso)));
 
-  const handlePress = () => {
+  const handlePress = async () => {
     if (!online || status === "nao_atualizando") {
       toast.info(
         "Sem acesso à internet",
@@ -88,15 +87,20 @@ export const HiddenCacheStatusWheel: React.FC = () => {
       );
       return;
     }
-    if (!atualizando) {
-      void sincronizarCacheOculto();
+    if (atualizando) return;
+    const resultado = await verificarEAtualizarCacheSeMudou();
+    if (resultado === "sem_mudanca") {
+      toast.info(
+        "Cache já atualizado",
+        `Nenhuma mudança na nuvem · ${itens.length} vistorias em cache.`
+      );
+    } else if (resultado === "atualizado") {
+      const totalAtual = useHiddenCacheStore.getState().itens.length;
+      toast.success(
+        "Cache atualizado",
+        `${totalAtual} vistorias fechadas disponíveis offline.`
+      );
     }
-    toast.info(
-      STATUS_LABEL[status],
-      `${itens.length} de ${totalNuvem} vistorias em cache · Última: ${formatarUltimaAtualizacao(
-        ultimaAtualizacaoIso
-      )}`
-    );
   };
 
   return (

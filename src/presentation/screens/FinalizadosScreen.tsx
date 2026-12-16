@@ -92,7 +92,6 @@ export const FinalizadosScreen: React.FC<FinalizadosScreenProps> = ({
   const redirecionarVistoriaNuvem = useMobileStore((s) => s.redirecionarVistoriaNuvem);
   const perfilAtual = useAuthStore((s) => s.session?.perfil);
   const definirOnlineCache = useHiddenCacheStore((s) => s.definirOnlineCache);
-  const sincronizarCacheOculto = useHiddenCacheStore((s) => s.sincronizarCacheOculto);
 
   const [aba, setAba] = useState<AbaFinalizados>("local");
   const [detalheId, setDetalheId] = useState<string | null>(null);
@@ -139,9 +138,8 @@ export const FinalizadosScreen: React.FC<FinalizadosScreenProps> = ({
   useEffect(() => {
     if (aba === "nuvem" && deviceConnected) {
       void carregarVistoriasNuvem();
-      void sincronizarCacheOculto();
     }
-  }, [aba, deviceConnected, carregarVistoriasNuvem, sincronizarCacheOculto]);
+  }, [aba, deviceConnected, carregarVistoriasNuvem]);
 
   const finalizadas = useMemo(
     () => filtrarVistoriasFinalizadas(vistorias),

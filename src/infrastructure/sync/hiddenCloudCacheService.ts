@@ -281,3 +281,23 @@ export async function sincronizarAcervoOcultoDaNuvem(
     };
   }
 }
+
+export async function verificarVersaoAcervoNuvem(): Promise<string | null> {
+  if (!API_BASE_URL || API_BASE_URL.includes("sua-api-arpe")) return null;
+  const session = await carregarSessaoSalva();
+  if (!session?.accessToken || session.accessToken.startsWith("local-dev-")) {
+    return null;
+  }
+  try {
+    const res = await authorizedFetch(
+      `${API_BASE_URL}/api/sync/vistorias/versao`,
+      { method: "GET" },
+      session.accessToken
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as { assinatura?: string };
+    return typeof data.assinatura === "string" ? data.assinatura : null;
+  } catch {
+    return null;
+  }
+}
