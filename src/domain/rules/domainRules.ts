@@ -319,6 +319,46 @@ export interface ResumoContagensVistoria {
   readonly totalPas: number;
 }
 
+const CONECTOR_CONTINUACAO_RE =
+  /^(com|sem|para|por|em|no|na|nos|nas|de|do|da|dos|das|e|ou|que|onde|quando|mas|pois)\b/i;
+
+/**
+ * Conta quantas NCs ou PAs individuais existem no texto de constatação/achado,
+ * respeitando vírgulas dentro de parênteses e conectores de continuação.
+ */
+export function contarItensCampoAchado(valor: string | undefined): number {
+  const texto = String(valor ?? "")
+    .replace(/\([^)]*\)/g, "")
+    .trim();
+  if (!texto) return 0;
+
+  const blocos = texto
+    .split(/[;\n]+/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  let total = 0;
+  for (const bloco of blocos) {
+    const partes = bloco
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (partes.length <= 1) {
+      total += partes.length;
+      continue;
+    }
+
+    let itensNoBloco = 1;
+    for (let i = 1; i < partes.length; i++) {
+      if (!CONECTOR_CONTINUACAO_RE.test(partes[i])) {
+        itensNoBloco++;
+      }
+    }
+    total += itensNoBloco;
+  }
+  return total;
+}
+
 /**
  * Calcula contadores puros de uma sessão para exibição nos cards (evitando lógica no JSX).
  */
@@ -329,8 +369,9 @@ export function resumirContagensVistoria(
   let totalPas = 0;
 
   for (const oc of vistoria.ocorrencias) {
-    if (oc.tipoAchado === "NC") totalNcs += 1;
-    else totalPas += 1;
+    const qtdItens = Math.max(1, contarItensCampoAchado(oc.constatacao));
+    if (oc.tipoAchado === "NC") totalNcs += qtdItens;
+    else totalPas += qtdItens;
   }
 
   return {

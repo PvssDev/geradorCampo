@@ -7,7 +7,7 @@ export interface ReleaseNoteEntry {
   readonly removido: readonly string[];
 }
 
-export const APP_VERSION = "1.2.5.2";
+export const APP_VERSION = "1.2.5.3";
 export const NUVEM_EM_MANUTENCAO = true;
 
 export const APP_RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
