@@ -70,13 +70,13 @@ async function dispararPushAtualizacao() {
     const loginRes = await fetch(`${apiBase}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ usuario, senha, client_type: "web" }),
+      body: JSON.stringify({ usuario, senha, client_type: "mobile" }),
     });
     if (!loginRes.ok) {
       throw new Error(`Falha no login ADM (${loginRes.status}) ao notificar OTA.`);
     }
     const loginData = await loginRes.json();
-    token = String(loginData.access_token || "");
+    token = String(loginData.access_token || loginData.accessToken || "");
   }
 
   const pushRes = await fetch(`${apiBase}/api/sync/notificar-atualizacao`, {
