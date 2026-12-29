@@ -101,18 +101,18 @@ export const ConfiguracoesModal: React.FC<ConfiguracoesModalProps> = ({
       return;
     }
     if (res.status === "atualizado") {
-      toast.success("App atualizado", "Você já está na versão mais recente.");
+      Alert.alert("App atualizado", "Você já está na versão mais recente.");
       return;
     }
     if (res.status === "offline") {
-      toast.info("Sem conexão", "Conecte-se ao Wi-Fi ou 4G para verificar atualizações.");
+      Alert.alert("Sem conexão", "Conecte-se ao Wi-Fi ou 4G para verificar atualizações.");
       return;
     }
     if (res.status === "indisponivel") {
-      toast.info("Atualização remota", res.motivo);
+      Alert.alert("Atualização remota", res.motivo);
       return;
     }
-    toast.error("Erro ao verificar", res.mensagem);
+    Alert.alert("Erro ao verificar", res.mensagem);
   };
 
   const handleToggleGaleria = (value: boolean) => {
