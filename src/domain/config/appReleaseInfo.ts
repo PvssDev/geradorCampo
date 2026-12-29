@@ -8,7 +8,7 @@ export interface ReleaseNoteEntry {
 }
 
 export const APP_VERSION = "1.2.5.4";
-export const NUVEM_EM_MANUTENCAO = true;
+export const NUVEM_EM_MANUTENCAO = false;
 
 export const APP_RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
   {
