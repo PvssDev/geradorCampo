@@ -77,19 +77,87 @@ async function solicitarPresignUpload(params: {
   };
 }
 
+async function garantirArquivoLocalParaUpload(
+  localUri: string,
+  nomeArquivo: string
+): Promise<{ uri: string; tempParaLimpar?: string }> {
+  if (localUri.startsWith("http://") || localUri.startsWith("https://")) {
+    const baseDir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory;
+    if (!baseDir) {
+      throw new Error(`Diretório temporário indisponível para baixar "${nomeArquivo}".`);
+    }
+    const safeName = nomeArquivo.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const dest = `${baseDir}up_${Date.now()}_${safeName}`;
+    const dl = await FileSystem.downloadAsync(localUri, dest);
+    if (dl.status < 200 || dl.status >= 300) {
+      throw new Error(`Falha ao preparar foto "${nomeArquivo}" para envio.`);
+    }
+    return { uri: dl.uri, tempParaLimpar: dl.uri };
+  }
+
+  if (localUri.startsWith("file://")) {
+    const info = await FileSystem.getInfoAsync(localUri);
+    if (!info.exists) {
+      throw new Error(
+        `Foto "${nomeArquivo}" não encontrada no armazenamento local do aparelho.`
+      );
+    }
+  }
+
+  return { uri: localUri };
+}
+
+async function enviarArquivoViaFetch(
+  uploadUrl: string,
+  sourceUri: string
+): Promise<void> {
+  const localResp = await fetch(sourceUri);
+  const blob = await localResp.blob();
+  const putResp = await fetch(uploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": "image/jpeg" },
+    body: blob,
+  });
+  if (!putResp.ok) {
+    throw new Error(`Falha no upload da imagem (HTTP ${putResp.status}).`);
+  }
+}
+
 async function enviarArquivoParaPresignedUrl(
   uploadUrl: string,
-  localUri: string
+  localUri: string,
+  nomeArquivo: string
 ): Promise<void> {
-  const result = await FileSystem.uploadAsync(uploadUrl, localUri, {
-    httpMethod: "PUT",
-    uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-    headers: {
-      "Content-Type": "image/jpeg",
-    },
-  });
-  if (result.status < 200 || result.status >= 300) {
-    throw new Error(`Falha no upload da imagem (HTTP ${result.status}).`);
+  const { uri, tempParaLimpar } = await garantirArquivoLocalParaUpload(
+    localUri,
+    nomeArquivo
+  );
+  try {
+    if (uri.startsWith("file://")) {
+      try {
+        const result = await FileSystem.uploadAsync(uploadUrl, uri, {
+          httpMethod: "PUT",
+          uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+          headers: {
+            "Content-Type": "image/jpeg",
+          },
+        });
+        if (result.status >= 200 && result.status < 300) {
+          return;
+        }
+        throw new Error(`Falha no upload da imagem (HTTP ${result.status}).`);
+      } catch {
+        await enviarArquivoViaFetch(uploadUrl, uri);
+        return;
+      }
+    }
+    await enviarArquivoViaFetch(uploadUrl, uri);
+  } finally {
+    if (tempParaLimpar) {
+      await FileSystem.deleteAsync(tempParaLimpar, { idempotent: true }).catch(
+        () => undefined
+      );
+    }
   }
 }
 
@@ -148,7 +216,11 @@ export class CloudSyncEngine implements ISyncEngine {
             vistoriaId: vistoria.id,
             foto,
           });
-          await enviarArquivoParaPresignedUrl(uploadUrl, foto.localUri);
+          await enviarArquivoParaPresignedUrl(
+            uploadUrl,
+            foto.localUri,
+            foto.nomeArquivo
+          );
           storageKeys[foto.id] = storageKey;
           await sqliteClient.marcarFotoSincronizada(vistoria.id, foto.id, storageKey);
           enviadas += 1;
