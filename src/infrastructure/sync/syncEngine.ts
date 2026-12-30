@@ -14,6 +14,7 @@ import { sqliteClient } from "../database/sqliteClient";
 const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "") ?? "";
 const UPLOAD_CONCURRENCY = 2;
+const PROXY_BATCH_SIZE = 4;
 
 export interface SyncRunResult {
   readonly ok: boolean;
@@ -73,12 +74,92 @@ async function solicitarPresignUpload(params: {
   };
   const storageKey = String(data.storage_key ?? "").trim();
   const uploadUrl = String(data.upload_url ?? "").trim();
-  if (!storageKey || !uploadUrl) {
+  if (!storageKey) {
     throw new Error(
-      `Servidor não retornou URL válida para envio de "${params.foto.nomeArquivo}".`
+      `Servidor não retornou chave de armazenamento para "${params.foto.nomeArquivo}".`
     );
   }
   return { storageKey, uploadUrl };
+}
+
+async function enviarLoteFotosViaProxy(params: {
+  readonly token: string;
+  readonly vistoriaId: string;
+  readonly idFiscalizacao?: string;
+  readonly fotos: readonly FotoMidiaEntity[];
+}): Promise<Record<string, string>> {
+  const tempsParaLimpar: string[] = [];
+  const formData = new FormData();
+  if (params.idFiscalizacao?.trim()) {
+    formData.append("id_fiscalizacao", params.idFiscalizacao.trim());
+  }
+
+  try {
+    for (const foto of params.fotos) {
+      const { uri, tempParaLimpar } = await garantirArquivoLocalParaUpload(
+        foto.localUri,
+        foto.nomeArquivo
+      );
+      if (tempParaLimpar) {
+        tempsParaLimpar.push(tempParaLimpar);
+      }
+      formData.append("files", {
+        uri,
+        name: foto.nomeArquivo,
+        type: "image/jpeg",
+      } as unknown as Blob);
+    }
+
+    const res = await authorizedFetch(
+      `${API_BASE_URL}/api/sync/vistorias/${encodeURIComponent(params.vistoriaId)}/fotos-lote`,
+      {
+        method: "POST",
+        body: formData,
+      },
+      params.token
+    );
+
+    if (!res.ok) {
+      const err = (await res.json().catch(() => null)) as { detail?: string } | null;
+      throw new Error(
+        err?.detail ?? `Falha no envio das fotos via servidor (${res.status}).`
+      );
+    }
+
+    const data = (await res.json()) as {
+      itens?: Array<{ nome_arquivo?: string; storage_key?: string }>;
+    };
+    const itens = data.itens ?? [];
+    const resultado: Record<string, string> = {};
+
+    params.fotos.forEach((foto, idx) => {
+      const itemPorIndice = itens[idx];
+      const itemCorrespondente =
+        itemPorIndice && itemPorIndice.storage_key
+          ? itemPorIndice
+          : itens.find(
+              (it) =>
+                it.storage_key &&
+                it.nome_arquivo === foto.nomeArquivo &&
+                !Object.values(resultado).includes(it.storage_key)
+            );
+      const storageKey = String(itemCorrespondente?.storage_key ?? "").trim();
+      if (!storageKey) {
+        throw new Error(
+          `Servidor não confirmou o armazenamento de "${foto.nomeArquivo}".`
+        );
+      }
+      resultado[foto.id] = storageKey;
+    });
+
+    return resultado;
+  } finally {
+    await Promise.all(
+      tempsParaLimpar.map((tmp) =>
+        FileSystem.deleteAsync(tmp, { idempotent: true }).catch(() => undefined)
+      )
+    );
+  }
 }
 
 async function garantirArquivoLocalParaUpload(
@@ -212,40 +293,109 @@ export class CloudSyncEngine implements ISyncEngine {
     let enviadas = total - pendentes.length;
     onProgress?.(enviadas, total);
 
-    let cursor = 0;
     let erroCapturado: string | undefined;
 
-    const worker = async () => {
-      while (cursor < pendentes.length && !erroCapturado) {
-        const idx = cursor;
-        cursor += 1;
-        const foto = pendentes[idx];
-
-        try {
-          const { storageKey, uploadUrl } = await solicitarPresignUpload({
-            token: session.accessToken,
-            vistoriaId: vistoria.id,
-            foto,
-          });
-          await enviarArquivoParaPresignedUrl(
-            uploadUrl,
-            foto.localUri,
-            foto.nomeArquivo
-          );
-          storageKeys[foto.id] = storageKey;
-          await sqliteClient.marcarFotoSincronizada(vistoria.id, foto.id, storageKey);
-          enviadas += 1;
-          onProgress?.(enviadas, total, foto.id);
-        } catch (err) {
-          erroCapturado =
-            err instanceof Error ? err.message : "Falha de rede durante upload.";
-        }
-      }
-    };
-
-    const workersCount = Math.min(UPLOAD_CONCURRENCY, Math.max(1, pendentes.length));
     if (pendentes.length > 0) {
-      await Promise.all(Array.from({ length: workersCount }, () => worker()));
+      try {
+        const primeiraFoto = pendentes[0];
+        const primeiroPresign = await solicitarPresignUpload({
+          token: session.accessToken,
+          vistoriaId: vistoria.id,
+          foto: primeiraFoto,
+        });
+
+        if (!primeiroPresign.uploadUrl) {
+          // Modo Google Drive proxy: backend retorna upload_url vazia e recebe via /fotos-lote
+          for (let i = 0; i < pendentes.length; i += PROXY_BATCH_SIZE) {
+            const lote = pendentes.slice(i, i + PROXY_BATCH_SIZE);
+            const chavesLote = await enviarLoteFotosViaProxy({
+              token: session.accessToken,
+              vistoriaId: vistoria.id,
+              idFiscalizacao: vistoria.fiscalizacao.idFiscalizacao,
+              fotos: lote,
+            });
+            for (const foto of lote) {
+              const sk = chavesLote[foto.id];
+              storageKeys[foto.id] = sk;
+              await sqliteClient.marcarFotoSincronizada(vistoria.id, foto.id, sk);
+              enviadas += 1;
+              onProgress?.(enviadas, total, foto.id);
+            }
+          }
+        } else {
+          await enviarArquivoParaPresignedUrl(
+            primeiroPresign.uploadUrl,
+            primeiraFoto.localUri,
+            primeiraFoto.nomeArquivo
+          );
+          storageKeys[primeiraFoto.id] = primeiroPresign.storageKey;
+          await sqliteClient.marcarFotoSincronizada(
+            vistoria.id,
+            primeiraFoto.id,
+            primeiroPresign.storageKey
+          );
+          enviadas += 1;
+          onProgress?.(enviadas, total, primeiraFoto.id);
+
+          const restantes = pendentes.slice(1);
+          let cursor = 0;
+          const worker = async () => {
+            while (cursor < restantes.length && !erroCapturado) {
+              const idx = cursor;
+              cursor += 1;
+              const foto = restantes[idx];
+
+              try {
+                const { storageKey, uploadUrl } = await solicitarPresignUpload({
+                  token: session.accessToken,
+                  vistoriaId: vistoria.id,
+                  foto,
+                });
+                if (!uploadUrl) {
+                  const chavesLote = await enviarLoteFotosViaProxy({
+                    token: session.accessToken,
+                    vistoriaId: vistoria.id,
+                    idFiscalizacao: vistoria.fiscalizacao.idFiscalizacao,
+                    fotos: [foto],
+                  });
+                  const skProxy = chavesLote[foto.id];
+                  storageKeys[foto.id] = skProxy;
+                  await sqliteClient.marcarFotoSincronizada(
+                    vistoria.id,
+                    foto.id,
+                    skProxy
+                  );
+                } else {
+                  await enviarArquivoParaPresignedUrl(
+                    uploadUrl,
+                    foto.localUri,
+                    foto.nomeArquivo
+                  );
+                  storageKeys[foto.id] = storageKey;
+                  await sqliteClient.marcarFotoSincronizada(
+                    vistoria.id,
+                    foto.id,
+                    storageKey
+                  );
+                }
+                enviadas += 1;
+                onProgress?.(enviadas, total, foto.id);
+              } catch (err) {
+                erroCapturado =
+                  err instanceof Error ? err.message : "Falha de rede durante upload.";
+              }
+            }
+          };
+
+          if (restantes.length > 0) {
+            const workersCount = Math.min(UPLOAD_CONCURRENCY, restantes.length);
+            await Promise.all(Array.from({ length: workersCount }, () => worker()));
+          }
+        }
+      } catch (err) {
+        erroCapturado =
+          err instanceof Error ? err.message : "Falha de rede durante upload.";
+      }
     }
 
     if (erroCapturado) {
@@ -361,6 +511,49 @@ export class CloudSyncEngine implements ISyncEngine {
       return { ok: false, erro: "Faça login online para puxar vistorias." };
     }
 
+    const dirPrivado = FileSystem.documentDirectory
+      ? `${FileSystem.documentDirectory}arpe_galeria/`
+      : null;
+    if (dirPrivado) {
+      await FileSystem.makeDirectoryAsync(dirPrivado, { intermediates: true });
+    }
+
+    // No modo Google Drive proxy, download_url vem vazia após /puxar; baixamos antes via /conteudo
+    const baixadasViaProxy = new Map<string, string>();
+    if (dirPrivado) {
+      try {
+        const urlsRes = await authorizedFetch(
+          `${API_BASE_URL}/api/sync/vistorias/${encodeURIComponent(vistoriaId)}/fotos-urls`,
+          { method: "GET" },
+          session.accessToken
+        );
+        if (urlsRes.ok) {
+          const urlsData = (await urlsRes.json()) as {
+            fotos?: Array<{ id: string; nome_arquivo: string; download_url?: string }>;
+          };
+          for (const f of urlsData.fotos ?? []) {
+            const url = String(f.download_url ?? "").trim();
+            if (!url) {
+              try {
+                const dest = `${dirPrivado}${Date.now()}_${f.nome_arquivo.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+                const conteudoUrl = `${API_BASE_URL}/api/sync/vistorias/${encodeURIComponent(vistoriaId)}/fotos/${encodeURIComponent(f.id)}/conteudo`;
+                const dl = await FileSystem.downloadAsync(conteudoUrl, dest, {
+                  headers: { Authorization: `Bearer ${session.accessToken}` },
+                });
+                if (dl.status >= 200 && dl.status < 300) {
+                  baixadasViaProxy.set(f.id, dl.uri);
+                }
+              } catch {
+                // Segue para o fluxo normal sem bloquear o puxar
+              }
+            }
+          }
+        }
+      } catch {
+        // Segue para o /puxar normalmente
+      }
+    }
+
     const res = await authorizedFetch(
       `${API_BASE_URL}/api/sync/vistorias/${encodeURIComponent(vistoriaId)}/puxar`,
       { method: "POST" },
@@ -382,13 +575,6 @@ export class CloudSyncEngine implements ISyncEngine {
       }>;
     };
 
-    const dirPrivado = FileSystem.documentDirectory
-      ? `${FileSystem.documentDirectory}arpe_galeria/`
-      : null;
-    if (dirPrivado) {
-      await FileSystem.makeDirectoryAsync(dirPrivado, { intermediates: true });
-    }
-
     const fotosLocais: FotoMidiaEntity[] = [];
     const hora = new Date().toLocaleTimeString("pt-BR", {
       hour: "2-digit",
@@ -396,9 +582,12 @@ export class CloudSyncEngine implements ISyncEngine {
     });
 
     for (const f of data.fotos ?? []) {
-      let localUri = `sandbox://vistorias/${vistoriaId}/${f.nome_arquivo}`;
+      let localUri =
+        baixadasViaProxy.get(f.id) ??
+        `sandbox://vistorias/${vistoriaId}/${f.nome_arquivo}`;
       const downloadUrl = String(f.download_url ?? "").trim();
       if (
+        !baixadasViaProxy.has(f.id) &&
         dirPrivado &&
         (downloadUrl.startsWith("https://") || downloadUrl.startsWith("http://"))
       ) {
