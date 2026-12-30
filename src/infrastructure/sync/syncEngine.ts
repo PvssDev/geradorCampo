@@ -68,35 +68,43 @@ async function solicitarPresignUpload(params: {
   }
 
   const data = (await res.json()) as {
-    storage_key: string;
-    upload_url: string;
+    storage_key?: string;
+    upload_url?: string;
   };
-  return {
-    storageKey: data.storage_key,
-    uploadUrl: data.upload_url,
-  };
+  const storageKey = String(data.storage_key ?? "").trim();
+  const uploadUrl = String(data.upload_url ?? "").trim();
+  if (!storageKey || !uploadUrl) {
+    throw new Error(
+      `Servidor não retornou URL válida para envio de "${params.foto.nomeArquivo}".`
+    );
+  }
+  return { storageKey, uploadUrl };
 }
 
 async function garantirArquivoLocalParaUpload(
   localUri: string,
   nomeArquivo: string
 ): Promise<{ uri: string; tempParaLimpar?: string }> {
-  if (localUri.startsWith("http://") || localUri.startsWith("https://")) {
+  const uriLimpa = String(localUri ?? "").trim();
+  if (!uriLimpa) {
+    throw new Error(`Foto "${nomeArquivo}" sem caminho local válido para envio.`);
+  }
+  if (uriLimpa.startsWith("http://") || uriLimpa.startsWith("https://")) {
     const baseDir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory;
     if (!baseDir) {
       throw new Error(`Diretório temporário indisponível para baixar "${nomeArquivo}".`);
     }
     const safeName = nomeArquivo.replace(/[^a-zA-Z0-9._-]/g, "_");
     const dest = `${baseDir}up_${Date.now()}_${safeName}`;
-    const dl = await FileSystem.downloadAsync(localUri, dest);
+    const dl = await FileSystem.downloadAsync(uriLimpa, dest);
     if (dl.status < 200 || dl.status >= 300) {
       throw new Error(`Falha ao preparar foto "${nomeArquivo}" para envio.`);
     }
     return { uri: dl.uri, tempParaLimpar: dl.uri };
   }
 
-  if (localUri.startsWith("file://")) {
-    const info = await FileSystem.getInfoAsync(localUri);
+  if (uriLimpa.startsWith("file://")) {
+    const info = await FileSystem.getInfoAsync(uriLimpa);
     if (!info.exists) {
       throw new Error(
         `Foto "${nomeArquivo}" não encontrada no armazenamento local do aparelho.`
@@ -104,13 +112,16 @@ async function garantirArquivoLocalParaUpload(
     }
   }
 
-  return { uri: localUri };
+  return { uri: uriLimpa };
 }
 
 async function enviarArquivoViaFetch(
   uploadUrl: string,
   sourceUri: string
 ): Promise<void> {
+  if (!uploadUrl.trim() || !sourceUri.trim()) {
+    throw new Error("URL de destino ou arquivo de origem vazio para upload.");
+  }
   const localResp = await fetch(sourceUri);
   const blob = await localResp.blob();
   const putResp = await fetch(uploadUrl, {
@@ -386,11 +397,19 @@ export class CloudSyncEngine implements ISyncEngine {
 
     for (const f of data.fotos ?? []) {
       let localUri = `sandbox://vistorias/${vistoriaId}/${f.nome_arquivo}`;
-      if (dirPrivado && f.download_url) {
-        const dest = `${dirPrivado}${Date.now()}_${f.nome_arquivo.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-        const dl = await FileSystem.downloadAsync(f.download_url, dest);
-        if (dl.status >= 200 && dl.status < 300) {
-          localUri = dl.uri;
+      const downloadUrl = String(f.download_url ?? "").trim();
+      if (
+        dirPrivado &&
+        (downloadUrl.startsWith("https://") || downloadUrl.startsWith("http://"))
+      ) {
+        try {
+          const dest = `${dirPrivado}${Date.now()}_${f.nome_arquivo.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+          const dl = await FileSystem.downloadAsync(downloadUrl, dest);
+          if (dl.status >= 200 && dl.status < 300) {
+            localUri = dl.uri;
+          }
+        } catch {
+          // Mantém referência local sem abortar o restante do puxar
         }
       }
       fotosLocais.push({
@@ -416,7 +435,6 @@ export class CloudSyncEngine implements ISyncEngine {
       fotosLocais,
     });
 
-    await this.removerVistoriaDaNuvem(vistoriaId);
     return { ok: true, vistoria: vistoriaLocal };
   }
 

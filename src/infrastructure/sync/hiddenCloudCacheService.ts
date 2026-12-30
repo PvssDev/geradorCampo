@@ -79,9 +79,10 @@ async function baixarMiniaturaOculta(
 ): Promise<CloudMirrorNcItem> {
   let localRefUri = existente?.localRefUri;
 
+  const downloadUrl = String(nc.download_url ?? "").trim();
   if (
     Platform.OS !== "web" &&
-    nc.download_url &&
+    (downloadUrl.startsWith("https://") || downloadUrl.startsWith("http://")) &&
     (!localRefUri || !localRefUri.startsWith("file://"))
   ) {
     const dir = getCacheOcultoDir();
@@ -94,7 +95,7 @@ async function baixarMiniaturaOculta(
           "_"
         );
         const dest = `${dir}${safeVid}_${nc.numero}_${safeName}`;
-        const dl = await FileSystem.downloadAsync(nc.download_url, dest);
+        const dl = await FileSystem.downloadAsync(downloadUrl, dest);
         if (dl.status >= 200 && dl.status < 300) {
           localRefUri = dl.uri;
         }
@@ -102,8 +103,8 @@ async function baixarMiniaturaOculta(
         // Mantém fallback com downloadUrl se falhar download pontual
       }
     }
-  } else if (Platform.OS === "web" && nc.download_url) {
-    localRefUri = nc.download_url;
+  } else if (Platform.OS === "web" && downloadUrl) {
+    localRefUri = downloadUrl;
   }
 
   return {

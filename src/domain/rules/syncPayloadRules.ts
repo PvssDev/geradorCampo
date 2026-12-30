@@ -211,8 +211,8 @@ export function serializarVistoriaParaSyncPayload(
 }
 
 /**
- * Reconstrói uma VistoriaSessionEntity local em aberto a partir do payload JSON da nuvem
- * (usado ao "Puxar vistoria" por Coordenador ou ADM).
+ * Reconstrói uma VistoriaSessionEntity local a partir do payload JSON da nuvem
+ * (aceitando tanto o formato Mobile quanto o formato Web cabecalho/fiscalizacoes).
  */
 export function desserializarVistoriaDaNuvem(params: {
   readonly id: string;
@@ -222,10 +222,16 @@ export function desserializarVistoriaDaNuvem(params: {
   readonly autorId: string;
   readonly autorUsuario: string;
   readonly autorNome: string;
-  readonly payload_json: Partial<WorkTreeVistoriaPayloadJson>;
+  readonly payload_json: Partial<WorkTreeVistoriaPayloadJson> & {
+    readonly cabecalho?: Record<string, unknown>;
+    readonly fiscalizacoes?: ReadonlyArray<Record<string, unknown>>;
+  };
   readonly fotosLocais: readonly FotoMidiaEntity[];
 }): VistoriaSessionEntity {
-  const fisc = params.payload_json.fiscalizacao;
+  const fiscMobile = params.payload_json.fiscalizacao;
+  const cabWeb =
+    params.payload_json.cabecalho ?? params.payload_json.fiscalizacoes?.[0] ?? {};
+  const strWeb = (k: string): string => String(cabWeb[k] ?? "").trim();
   const registros = params.payload_json.registros_nc ?? [];
 
   const ocorrencias: OcorrenciaEntity[] = [];
@@ -248,7 +254,7 @@ export function desserializarVistoriaDaNuvem(params: {
           setorPredial: params.concessao === "SOCICAM" ? reg.Terminal || undefined : undefined,
           codificacao: reg.Codificação,
           fotoRelacionadaNome: reg.Foto || undefined,
-          criadoEm: fisc?.Hora || "",
+          criadoEm: fiscMobile?.Hora || strWeb("Hora da Fiscalização") || "",
         },
       };
       continue;
@@ -279,8 +285,20 @@ export function desserializarVistoriaDaNuvem(params: {
       fotoAtualNome: reg.Foto || undefined,
       fotoAnteriorRef: reg["Foto Anterior"] || undefined,
       legendaAnterior: reg["Legenda Anterior"] || undefined,
+      comparada:
+        params.modalidade === "Monitoramento" ? Boolean(reg.Foto) : undefined,
     });
   }
+
+  const fotosVinculadas: FotoMidiaEntity[] = params.fotosLocais.map((f) => {
+    if (f.ocorrenciaNumero !== undefined) return f;
+    const occMatch = ocorrencias.find(
+      (o) =>
+        o.fotoAtualNome === f.nomeArquivo ||
+        o.relacionamento?.fotoRelacionadaNome === f.nomeArquivo
+    );
+    return occMatch ? { ...f, ocorrenciaNumero: occMatch.numero } : f;
+  });
 
   return {
     id: params.id,
@@ -293,18 +311,24 @@ export function desserializarVistoriaDaNuvem(params: {
     syncStandby: true,
     fiscalizacao: {
       idFiscalizacao: params.id_fiscalizacao,
-      data: fisc?.Data ?? "",
-      hora: fisc?.Hora ?? "",
-      cidade: fisc?.Cidade ?? "",
-      local: fisc?.Local ?? "",
-      pessoalResponsavel: fisc?.["Pessoal Responsável"] ?? "",
-      coordenador: fisc?.Coordenador ?? "",
-      contrato: fisc?.Contrato ?? "",
-      periodo: fisc?.Período ?? "",
-      recomendacoesSocicam: fisc?.["Recomendações à SOCICAM"],
+      data: fiscMobile?.Data || strWeb("Data") || strWeb("Data da Fiscalização") || "",
+      hora: fiscMobile?.Hora || strWeb("Hora") || strWeb("Hora da Fiscalização") || "",
+      cidade: fiscMobile?.Cidade || strWeb("Cidade") || "",
+      local: fiscMobile?.Local || strWeb("Local") || strWeb("Trecho") || "",
+      pessoalResponsavel:
+        fiscMobile?.["Pessoal Responsável"] ||
+        strWeb("Pessoal Responsável") ||
+        strWeb("Responsável Técnico") ||
+        "",
+      coordenador: fiscMobile?.Coordenador || strWeb("Coordenador") || "",
+      contrato: fiscMobile?.Contrato || strWeb("Contrato") || "",
+      periodo: fiscMobile?.Período || strWeb("Período") || "",
+      recomendacoesSocicam:
+        fiscMobile?.["Recomendações à SOCICAM"] ||
+        (strWeb("Recomendações à SOCICAM") || undefined),
     },
     ocorrencias,
-    fotos: params.fotosLocais,
+    fotos: fotosVinculadas,
     totalAnteriorMonitoramento:
       params.payload_json.total_anterior_monitoramento ?? 0,
     syncStatus: "pending",
