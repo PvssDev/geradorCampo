@@ -131,18 +131,21 @@ export const useHiddenCacheStore = create<HiddenCacheState>((set, get) => ({
     if (!get().online) return "offline";
     if (get().atualizando) return "ocupado";
 
-    const assinaturaAtual = await verificarVersaoAcervoNuvem();
-    const { ultimaAssinatura, itens } = get();
-    if (assinaturaAtual && assinaturaAtual === ultimaAssinatura && itens.length > 0) {
-      return "sem_mudanca";
-    }
+    const assinaturaAntes = get()
+      .itens.map((x) => `${x.id}:${x.atualizadoEm}`)
+      .sort()
+      .join("|");
 
+    // Reconcilia diretamente com /api/sync/monitoramento/acervo para remover
+    // do cache local vistorias fechadas antigas que não existem mais na nuvem.
     await get().sincronizarCacheOculto();
-    if (assinaturaAtual) {
-      await salvarValorStore(LAST_CACHE_SIG_KEY, assinaturaAtual);
-      set({ ultimaAssinatura: assinaturaAtual });
-    }
-    return "atualizado";
+
+    const assinaturaDepois = get()
+      .itens.map((x) => `${x.id}:${x.atualizadoEm}`)
+      .sort()
+      .join("|");
+
+    return assinaturaAntes === assinaturaDepois ? "sem_mudanca" : "atualizado";
   },
 
   obterEstadoRoda: () => {
