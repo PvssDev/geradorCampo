@@ -51,13 +51,33 @@ export interface WorkTreeRegistroNcPayload {
   readonly grupo_relacao?: string;
 }
 
+export interface WorkTreeOldPhotoMeta {
+  readonly id_nc?: string;
+  readonly old_photo_path?: string;
+  readonly old_legend?: string;
+  readonly constatacao_anterior?: string;
+  readonly situacao_anterior?: string;
+}
+
+export interface WorkTreeDocumentoAnteriorMeta {
+  readonly vistoria_fechada_origem_id?: string;
+  readonly fiscalizacao_origem?: string;
+  readonly ciclo?: number;
+}
+
 export interface WorkTreeVistoriaPayloadJson {
   readonly state_key: WorkTreeStateKey;
   readonly tipo_relatorio: TipoRelatorio;
   readonly categoria_relatorio: CategoriaRelatorio;
   readonly total_anterior_monitoramento: number;
   readonly fiscalizacao: WorkTreeFiscalizacaoPayload;
+  readonly cabecalho?: Record<string, unknown>;
   readonly monitoramento_base?: MonitoramentoBaseRef;
+  readonly vistoria_fechada_origem_id?: string;
+  readonly fiscalizacao_origem?: string;
+  readonly ciclo?: number;
+  readonly documento_anterior_meta?: WorkTreeDocumentoAnteriorMeta;
+  readonly old_photos_to_match?: readonly WorkTreeOldPhotoMeta[];
   readonly registros_nc: readonly WorkTreeRegistroNcPayload[];
 }
 
@@ -201,6 +221,38 @@ export function serializarVistoriaParaSyncPayload(
       ocorrencia_numero: f.ocorrenciaNumero ?? null,
     }));
 
+  const cabecalhoWeb: Record<string, unknown> = {
+    "ID da Fiscalização": vistoria.fiscalizacao.idFiscalizacao,
+    Data: vistoria.fiscalizacao.data,
+    "Data da Fiscalização": vistoria.fiscalizacao.data,
+    Hora: vistoria.fiscalizacao.hora,
+    "Hora da Fiscalização": vistoria.fiscalizacao.hora,
+    Cidade: vistoria.fiscalizacao.cidade,
+    Local: vistoria.fiscalizacao.local,
+    "Pessoal Responsável": vistoria.fiscalizacao.pessoalResponsavel,
+    "Responsável Técnico": vistoria.fiscalizacao.pessoalResponsavel,
+    Coordenador: vistoria.fiscalizacao.coordenador,
+    Contrato: vistoria.fiscalizacao.contrato,
+    Período: vistoria.fiscalizacao.periodo,
+    "Tipo de Fiscalização": vistoria.categoriaRelatorio,
+    ...(isSocicam && vistoria.fiscalizacao.recomendacoesSocicam
+      ? { "Recomendações à SOCICAM": vistoria.fiscalizacao.recomendacoesSocicam }
+      : {}),
+  };
+
+  const oldPhotosMeta: WorkTreeOldPhotoMeta[] =
+    vistoria.categoriaRelatorio === "Monitoramento"
+      ? vistoria.ocorrencias
+          .filter((oc) => Boolean(oc.fotoAnteriorRef || oc.legendaAnterior || oc.ncOrigemId))
+          .map((oc) => ({
+            id_nc: oc.ncOrigemId || oc.identificacao,
+            old_photo_path: oc.fotoAnteriorRef || "",
+            old_legend: oc.legendaAnterior || "",
+            constatacao_anterior: oc.constatacaoAnterior || "",
+            situacao_anterior: oc.situacao,
+          }))
+      : [];
+
   return {
     id: vistoria.id,
     id_fiscalizacao: vistoria.fiscalizacao.idFiscalizacao,
@@ -212,9 +264,21 @@ export function serializarVistoriaParaSyncPayload(
       categoria_relatorio: vistoria.categoriaRelatorio,
       total_anterior_monitoramento: vistoria.totalAnteriorMonitoramento,
       fiscalizacao,
+      cabecalho: cabecalhoWeb,
       ...(vistoria.monitoramentoBase
-        ? { monitoramento_base: vistoria.monitoramentoBase }
+        ? {
+            monitoramento_base: vistoria.monitoramentoBase,
+            vistoria_fechada_origem_id: vistoria.monitoramentoBase.baseVistoriaId,
+            fiscalizacao_origem: vistoria.monitoramentoBase.fiscalizacaoOrigem,
+            ciclo: vistoria.monitoramentoBase.ciclo,
+            documento_anterior_meta: {
+              vistoria_fechada_origem_id: vistoria.monitoramentoBase.baseVistoriaId,
+              fiscalizacao_origem: vistoria.monitoramentoBase.fiscalizacaoOrigem,
+              ciclo: vistoria.monitoramentoBase.ciclo,
+            },
+          }
         : {}),
+      ...(oldPhotosMeta.length > 0 ? { old_photos_to_match: oldPhotosMeta } : {}),
       registros_nc: registrosNc,
     },
     fotos,
@@ -244,11 +308,13 @@ export function desserializarVistoriaDaNuvem(params: {
     params.payload_json.cabecalho ?? params.payload_json.fiscalizacoes?.[0] ?? {};
   const strWeb = (k: string): string => String(cabWeb[k] ?? "").trim();
   const registros = params.payload_json.registros_nc ?? [];
+  const oldPhotos = params.payload_json.old_photos_to_match ?? [];
 
   const ocorrencias: OcorrenciaEntity[] = [];
   const gruposVistos = new Map<string, number>();
 
-  for (const reg of registros) {
+  for (let regIdx = 0; regIdx < registros.length; regIdx += 1) {
+    const reg = registros[regIdx];
     if (reg.is_relacionado && reg.grupo_relacao && gruposVistos.has(reg.grupo_relacao)) {
       const idxBase = gruposVistos.get(reg.grupo_relacao)!;
       const base = ocorrencias[idxBase];
@@ -277,10 +343,18 @@ export function desserializarVistoriaDaNuvem(params: {
       gruposVistos.set(reg.grupo_relacao, ocorrencias.length);
     }
 
+    const oldMatch =
+      oldPhotos.find(
+        (op) =>
+          (reg["Foto Anterior"] && op.old_photo_path === reg["Foto Anterior"]) ||
+          (reg.nc_origem_id && op.id_nc === reg.nc_origem_id) ||
+          (reg.Identificação && op.id_nc === reg.Identificação)
+      ) ?? oldPhotos[regIdx];
+
     ocorrencias.push({
       numero,
       idFiscalizacao: params.id_fiscalizacao,
-      ncOrigemId: reg.nc_origem_id || undefined,
+      ncOrigemId: reg.nc_origem_id || oldMatch?.id_nc || undefined,
       tipoAchado: isNc ? "NC" : "PA",
       identificacao: reg.Identificação || "",
       codificacao: reg.Codificação,
@@ -295,10 +369,11 @@ export function desserializarVistoriaDaNuvem(params: {
       analiseArpe: reg["Análise ARPE"] || reg["Fundamento da infração"] || "",
       situacao: reg.Situação || "Pendente",
       fotoAtualNome: reg.Foto || undefined,
-      fotoAnteriorRef: reg["Foto Anterior"] || undefined,
+      fotoAnteriorRef: reg["Foto Anterior"] || oldMatch?.old_photo_path || undefined,
       fotoReferenciaUri: reg.foto_referencia_uri || undefined,
-      legendaAnterior: reg["Legenda Anterior"] || undefined,
-      constatacaoAnterior: reg["Constatação Anterior"] || undefined,
+      legendaAnterior: reg["Legenda Anterior"] || oldMatch?.old_legend || undefined,
+      constatacaoAnterior:
+        reg["Constatação Anterior"] || oldMatch?.constatacao_anterior || undefined,
       comparada:
         params.modalidade === "Monitoramento" ? Boolean(reg.Foto) : undefined,
     });
@@ -313,6 +388,22 @@ export function desserializarVistoriaDaNuvem(params: {
     );
     return occMatch ? { ...f, ocorrenciaNumero: occMatch.numero } : f;
   });
+
+  const metaAnt = params.payload_json.documento_anterior_meta;
+  const monitoramentoBaseResolvido: MonitoramentoBaseRef | undefined =
+    params.modalidade === "Monitoramento"
+      ? params.payload_json.monitoramento_base ?? {
+          baseVistoriaId:
+            params.payload_json.vistoria_fechada_origem_id ||
+            metaAnt?.vistoria_fechada_origem_id ||
+            params.id,
+          fiscalizacaoOrigem:
+            params.payload_json.fiscalizacao_origem ||
+            metaAnt?.fiscalizacao_origem ||
+            params.id_fiscalizacao,
+          ciclo: params.payload_json.ciclo ?? metaAnt?.ciclo ?? 1,
+        }
+      : params.payload_json.monitoramento_base;
 
   return {
     id: params.id,
@@ -341,7 +432,7 @@ export function desserializarVistoriaDaNuvem(params: {
         fiscMobile?.["Recomendações à SOCICAM"] ||
         (strWeb("Recomendações à SOCICAM") || undefined),
     },
-    monitoramentoBase: params.payload_json.monitoramento_base,
+    monitoramentoBase: monitoramentoBaseResolvido,
     ocorrencias,
     fotos: fotosVinculadas,
     totalAnteriorMonitoramento:
