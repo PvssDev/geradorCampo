@@ -39,11 +39,8 @@ export async function verificarEBaixarAtualizacaoOta(): Promise<OtaUpdateResult>
       return { status: "atualizado" };
     }
 
-    const fetched = await Updates.fetchUpdateAsync();
-    if (fetched.isNew) {
-      return { status: "atualizacao_pronta" };
-    }
-    return { status: "atualizado" };
+    await Updates.fetchUpdateAsync();
+    return { status: "atualizacao_pronta" };
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Falha ao consultar atualização remota.";
     return { status: "erro", mensagem: msg };
