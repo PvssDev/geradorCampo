@@ -30,6 +30,10 @@ export const MonitoramentoComparacaoView: React.FC<
   onFinalizar,
 }) => {
   const ativas = vistoria.ocorrencias.filter((o) => !o.somenteLeituraSanada);
+  const sanadasAnteriores = vistoria.ocorrencias.filter(
+    (o) => Boolean(o.somenteLeituraSanada)
+  );
+  const ocorrenciasOrdenadas = [...ativas, ...sanadasAnteriores];
   const comparadas = ativas.filter((o) => o.comparada).length;
   const total = ativas.length;
 
@@ -61,7 +65,7 @@ export const MonitoramentoComparacaoView: React.FC<
       </View>
 
       <FlatList
-        data={vistoria.ocorrencias}
+        data={ocorrenciasOrdenadas}
         keyExtractor={(item) => `${item.numero}_${item.identificacao}`}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
