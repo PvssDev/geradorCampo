@@ -81,6 +81,7 @@ export interface OcorrenciaEntity {
   readonly legendaAnterior?: string;
   readonly constatacaoAnterior?: string;
   readonly comparada?: boolean;
+  readonly somenteLeituraSanada?: boolean;
   readonly relacionamento?: RelacionamentoOcorrenciaEntity;
 }
 

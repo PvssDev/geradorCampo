@@ -10,6 +10,7 @@ import {
 import { ehUriFotoReal } from "../../domain/rules/watermarkRules";
 import { authorizedFetch, carregarSessaoSalva } from "../auth/secureAuthService";
 import { sqliteClient } from "../database/sqliteClient";
+import { carregarCacheOcultoLocal } from "./hiddenCloudCacheService";
 
 const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "") ?? "";
@@ -138,11 +139,11 @@ async function enviarLoteFotosViaProxy(params: {
         itemPorIndice && itemPorIndice.storage_key
           ? itemPorIndice
           : itens.find(
-              (it) =>
-                it.storage_key &&
-                it.nome_arquivo === foto.nomeArquivo &&
-                !Object.values(resultado).includes(it.storage_key)
-            );
+            (it) =>
+              it.storage_key &&
+              it.nome_arquivo === foto.nomeArquivo &&
+              !Object.values(resultado).includes(it.storage_key)
+          );
       const storageKey = String(itemCorrespondente?.storage_key ?? "").trim();
       if (!storageKey) {
         throw new Error(
@@ -623,6 +624,31 @@ export class CloudSyncEngine implements ISyncEngine {
       payload_json: data.vistoria.payload_json ?? {},
       fotosLocais,
     });
+
+    if (vistoriaLocal.categoriaRelatorio === "Monitoramento") {
+      const cacheOculto = await carregarCacheOcultoLocal();
+      const todasNcsCache = cacheOculto.flatMap((v) => v.ncs);
+      const ocorrenciasRecuperadas = vistoriaLocal.ocorrencias.map((oc) => {
+        if (oc.fotoReferenciaUri) return oc;
+        const ncMatch = todasNcsCache.find(
+          (nc) =>
+            (oc.ncOrigemId && nc.ncOrigemId === oc.ncOrigemId) ||
+            (oc.fotoAnteriorRef && nc.fotoNome === oc.fotoAnteriorRef)
+        );
+        if (!ncMatch) return oc;
+        return {
+          ...oc,
+          fotoReferenciaUri: ncMatch.localRefUri || ncMatch.downloadUrl || undefined,
+          legendaAnterior: oc.legendaAnterior || ncMatch.legendaAnterior || undefined,
+          constatacaoAnterior:
+            oc.constatacaoAnterior || ncMatch.constatacaoAnterior || undefined,
+        };
+      });
+      return {
+        ok: true,
+        vistoria: { ...vistoriaLocal, ocorrencias: ocorrenciasRecuperadas },
+      };
+    }
 
     return { ok: true, vistoria: vistoriaLocal };
   }

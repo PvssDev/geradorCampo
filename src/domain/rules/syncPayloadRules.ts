@@ -1,6 +1,7 @@
 import {
   CategoriaRelatorio,
   FotoMidiaEntity,
+  MonitoramentoBaseRef,
   OcorrenciaEntity,
   SituacaoNC,
   TipoRelatorio,
@@ -34,7 +35,10 @@ export interface WorkTreeRegistroNcPayload {
   readonly Foto: string;
   readonly "Foto Anterior": string;
   readonly "Legenda Anterior": string;
+  readonly "Constatação Anterior"?: string;
   readonly "Legenda da Foto"?: string;
+  readonly nc_origem_id?: string;
+  readonly foto_referencia_uri?: string;
   readonly Observações: string;
   readonly Identificação: string;
   readonly Codificação?: string;
@@ -53,6 +57,7 @@ export interface WorkTreeVistoriaPayloadJson {
   readonly categoria_relatorio: CategoriaRelatorio;
   readonly total_anterior_monitoramento: number;
   readonly fiscalizacao: WorkTreeFiscalizacaoPayload;
+  readonly monitoramento_base?: MonitoramentoBaseRef;
   readonly registros_nc: readonly WorkTreeRegistroNcPayload[];
 }
 
@@ -96,7 +101,10 @@ function construirRegistrosDeOcorrencia(
     Foto: oc.fotoAtualNome ?? "",
     "Foto Anterior": oc.fotoAnteriorRef ?? "",
     "Legenda Anterior": oc.legendaAnterior ?? "",
+    "Constatação Anterior": oc.constatacaoAnterior ?? "",
     "Legenda da Foto": oc.descricao,
+    nc_origem_id: oc.ncOrigemId,
+    foto_referencia_uri: oc.fotoReferenciaUri,
     Observações: oc.descricao,
     Identificação: oc.identificacao,
     Codificação: oc.codificacao,
@@ -204,6 +212,9 @@ export function serializarVistoriaParaSyncPayload(
       categoria_relatorio: vistoria.categoriaRelatorio,
       total_anterior_monitoramento: vistoria.totalAnteriorMonitoramento,
       fiscalizacao,
+      ...(vistoria.monitoramentoBase
+        ? { monitoramento_base: vistoria.monitoramentoBase }
+        : {}),
       registros_nc: registrosNc,
     },
     fotos,
@@ -269,6 +280,7 @@ export function desserializarVistoriaDaNuvem(params: {
     ocorrencias.push({
       numero,
       idFiscalizacao: params.id_fiscalizacao,
+      ncOrigemId: reg.nc_origem_id || undefined,
       tipoAchado: isNc ? "NC" : "PA",
       identificacao: reg.Identificação || "",
       codificacao: reg.Codificação,
@@ -284,7 +296,9 @@ export function desserializarVistoriaDaNuvem(params: {
       situacao: reg.Situação || "Pendente",
       fotoAtualNome: reg.Foto || undefined,
       fotoAnteriorRef: reg["Foto Anterior"] || undefined,
+      fotoReferenciaUri: reg.foto_referencia_uri || undefined,
       legendaAnterior: reg["Legenda Anterior"] || undefined,
+      constatacaoAnterior: reg["Constatação Anterior"] || undefined,
       comparada:
         params.modalidade === "Monitoramento" ? Boolean(reg.Foto) : undefined,
     });
@@ -327,6 +341,7 @@ export function desserializarVistoriaDaNuvem(params: {
         fiscMobile?.["Recomendações à SOCICAM"] ||
         (strWeb("Recomendações à SOCICAM") || undefined),
     },
+    monitoramentoBase: params.payload_json.monitoramento_base,
     ocorrencias,
     fotos: fotosVinculadas,
     totalAnteriorMonitoramento:

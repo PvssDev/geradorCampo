@@ -75,14 +75,19 @@ function mapDtoToItem(
 async function baixarMiniaturaOculta(
   vistoriaId: string,
   nc: ServerAcervoNcDTO,
-  existente?: CloudMirrorNcItem
+  existente?: CloudMirrorNcItem,
+  accessToken?: string
 ): Promise<CloudMirrorNcItem> {
   let localRefUri = existente?.localRefUri;
 
   const downloadUrl = String(nc.download_url ?? "").trim();
+  const temUrlDireta =
+    downloadUrl.startsWith("https://") || downloadUrl.startsWith("http://");
+  const temProxyDrive = !temUrlDireta && Boolean(nc.foto_id) && Boolean(accessToken);
+
   if (
     Platform.OS !== "web" &&
-    (downloadUrl.startsWith("https://") || downloadUrl.startsWith("http://")) &&
+    (temUrlDireta || temProxyDrive) &&
     (!localRefUri || !localRefUri.startsWith("file://"))
   ) {
     const dir = getCacheOcultoDir();
@@ -95,7 +100,14 @@ async function baixarMiniaturaOculta(
           "_"
         );
         const dest = `${dir}${safeVid}_${nc.numero}_${safeName}`;
-        const dl = await FileSystem.downloadAsync(downloadUrl, dest);
+        const urlAlvo = temUrlDireta
+          ? downloadUrl
+          : `${API_BASE_URL}/api/sync/vistorias/${encodeURIComponent(vistoriaId)}/fotos/${encodeURIComponent(nc.foto_id)}/conteudo?para_copia=true`;
+        const dl = temUrlDireta
+          ? await FileSystem.downloadAsync(urlAlvo, dest)
+          : await FileSystem.downloadAsync(urlAlvo, dest, {
+              headers: { Authorization: `Bearer ${accessToken}` },
+            });
         if (dl.status >= 200 && dl.status < 300) {
           localRefUri = dl.uri;
         }
@@ -103,7 +115,7 @@ async function baixarMiniaturaOculta(
         // Mantém fallback com downloadUrl se falhar download pontual
       }
     }
-  } else if (Platform.OS === "web" && downloadUrl) {
+  } else if (Platform.OS === "web" && temUrlDireta) {
     localRefUri = downloadUrl;
   }
 
@@ -235,7 +247,7 @@ export async function sincronizarAcervoOcultoDaNuvem(
         existente.ncs.length !== dto.ncs.length ||
         dto.ncs.some((nc, idx) => {
           const exNc = existente.ncs[idx];
-          return Boolean(nc.download_url) && !exNc?.localRefUri;
+          return (Boolean(nc.download_url) || Boolean(nc.foto_id)) && !exNc?.localRefUri;
         });
 
       if (!precisaBaixar && existente) {
@@ -249,7 +261,9 @@ export async function sincronizarAcervoOcultoDaNuvem(
         const exNc = existente?.ncs.find(
           (x) => x.ncOrigemId === nc.nc_origem_id || x.numero === nc.numero
         );
-        ncsBaixadas.push(await baixarMiniaturaOculta(dto.id, nc, exNc));
+        ncsBaixadas.push(
+          await baixarMiniaturaOculta(dto.id, nc, exNc, session.accessToken)
+        );
       }
 
       const itemAtualizado = mapDtoToItem(dto, ncsBaixadas);

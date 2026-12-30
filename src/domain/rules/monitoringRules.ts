@@ -139,25 +139,36 @@ export function calcularEstadoRodaCache(params: {
 export function converterNcsBaseParaOcorrencias(
   base: CloudMirrorVistoriaItem
 ): OcorrenciaEntity[] {
-  return base.ncs.map((nc, idx) => ({
-    numero: nc.numero || idx + 1,
-    idFiscalizacao: base.idFiscalizacao,
-    ncOrigemId: nc.ncOrigemId,
-    tipoAchado: "NC",
-    identificacao: nc.identificacao,
-    codificacao: nc.identificacao,
-    descricao: nc.constatacaoAnterior || nc.legendaAnterior || nc.identificacao,
-    determinacaoOuInfo: nc.posicionamentoAnterior || "",
-    constatacao: "",
-    analiseArpe: "",
-    situacao:
-      nc.situacao === "Parcialmente Sanada" || nc.situacao === "Sanada"
-        ? nc.situacao
-        : "Pendente",
-    fotoAnteriorRef: nc.fotoNome || undefined,
-    fotoReferenciaUri: nc.localRefUri || nc.downloadUrl || undefined,
-    legendaAnterior: nc.legendaAnterior || "",
-    constatacaoAnterior: nc.constatacaoAnterior || "",
-    comparada: false,
-  }));
+  return base.ncs.map((nc, idx) => {
+    const sitNorm = (nc.situacao || "").trim().toLowerCase();
+    const ehSanadaAnterior =
+      sitNorm === "sanada" ||
+      sitNorm === "saneada" ||
+      sitNorm === "resolvida" ||
+      sitNorm === "concluida" ||
+      sitNorm === "concluída";
+    return {
+      numero: nc.numero || idx + 1,
+      idFiscalizacao: base.idFiscalizacao,
+      ncOrigemId: nc.ncOrigemId,
+      tipoAchado: "NC",
+      identificacao: nc.identificacao,
+      codificacao: nc.identificacao,
+      descricao: nc.constatacaoAnterior || nc.legendaAnterior || nc.identificacao,
+      determinacaoOuInfo: nc.posicionamentoAnterior || "",
+      constatacao: "",
+      analiseArpe: "",
+      situacao: ehSanadaAnterior
+        ? "Sanada"
+        : nc.situacao === "Parcialmente Sanada"
+          ? "Parcialmente Sanada"
+          : "Pendente",
+      fotoAnteriorRef: nc.fotoNome || undefined,
+      fotoReferenciaUri: nc.localRefUri || nc.downloadUrl || undefined,
+      legendaAnterior: nc.legendaAnterior || "",
+      constatacaoAnterior: nc.constatacaoAnterior || "",
+      comparada: false,
+      somenteLeituraSanada: ehSanadaAnterior,
+    };
+  });
 }

@@ -29,8 +29,9 @@ export const MonitoramentoComparacaoView: React.FC<
   onSelecionarNc,
   onFinalizar,
 }) => {
-  const comparadas = vistoria.ocorrencias.filter((o) => o.comparada).length;
-  const total = vistoria.ocorrencias.length;
+  const ativas = vistoria.ocorrencias.filter((o) => !o.somenteLeituraSanada);
+  const comparadas = ativas.filter((o) => o.comparada).length;
+  const total = ativas.length;
 
   return (
     <View style={styles.root}>
@@ -72,33 +73,55 @@ export const MonitoramentoComparacaoView: React.FC<
           </View>
         }
         renderItem={({ item }) => {
+          const sanadaAnterior = Boolean(item.somenteLeituraSanada);
           const feita = Boolean(item.comparada);
           return (
             <AnimatedScalePressable
-              onPress={() => onSelecionarNc(item)}
-              style={[styles.card, feita && styles.cardDone]}
+              disabled={sanadaAnterior}
+              onPress={() => {
+                if (!sanadaAnterior) onSelecionarNc(item);
+              }}
+              style={[
+                styles.card,
+                feita && styles.cardDone,
+                sanadaAnterior && styles.cardMuted,
+              ]}
             >
               <SimulatedPhotoThumb
                 nomeArquivo={item.fotoAnteriorRef || "REF.jpg"}
                 localUri={item.fotoReferenciaUri}
-                accentColor={accentColor}
-                accentSoft={accentSoft}
+                accentColor={sanadaAnterior ? "#94a3b8" : accentColor}
+                accentSoft={sanadaAnterior ? "#e2e8f0" : accentSoft}
                 size={68}
               />
 
               <View style={styles.cardInfo}>
-                <Text style={styles.ncType} numberOfLines={1}>
+                <Text
+                  style={[styles.ncType, sanadaAnterior && styles.ncTypeMuted]}
+                  numberOfLines={1}
+                >
                   {item.identificacao}
                 </Text>
-                <Text style={styles.ncDesc} numberOfLines={2}>
+                <Text
+                  style={[styles.ncDesc, sanadaAnterior && styles.ncDescMuted]}
+                  numberOfLines={2}
+                >
                   {item.constatacaoAnterior || item.legendaAnterior || item.descricao}
                 </Text>
-                {feita && (
+                {sanadaAnterior ? (
+                  <Text style={styles.statusMuted}>
+                    Já sanada · apenas visualização
+                  </Text>
+                ) : feita ? (
                   <Text style={styles.statusDone}>{item.situacao}</Text>
-                )}
+                ) : null}
               </View>
 
-              {feita ? (
+              {sanadaAnterior ? (
+                <View style={styles.checkWrap}>
+                  <CheckCircle2 size={20} color="#94a3b8" />
+                </View>
+              ) : feita ? (
                 <View style={styles.checkWrap}>
                   <CheckCircle2 size={22} color="#16a34a" />
                 </View>
@@ -179,13 +202,26 @@ const styles = StyleSheet.create({
     borderColor: "#86efac",
     backgroundColor: "#f0fdf4",
   },
+  cardMuted: {
+    borderColor: "#cbd5e1",
+    backgroundColor: "#f1f5f9",
+    opacity: 0.52,
+  },
   cardInfo: { flex: 1, gap: 3 },
   ncType: { fontSize: 13.5, fontWeight: "800", color: ARPE_COLORS.navy },
+  ncTypeMuted: { color: "#64748b" },
   ncDesc: { fontSize: 12, color: ARPE_COLORS.textSecondary, lineHeight: 16 },
+  ncDescMuted: { color: "#94a3b8" },
   statusDone: {
     fontSize: 11,
     fontWeight: "800",
     color: "#15803d",
+    marginTop: 2,
+  },
+  statusMuted: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#64748b",
     marginTop: 2,
   },
   checkWrap: { paddingHorizontal: 4 },

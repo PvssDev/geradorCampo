@@ -307,8 +307,8 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
     set({
       activeVistoriaId: "",
       wizardStep: "modalidade",
-  pendingMonitoramentoDados: null,
-  draftMonitoramento: null,
+      pendingMonitoramentoDados: null,
+      draftMonitoramento: null,
     }),
 
   retomarVistoriaNoWizard: (vistoriaId) =>
@@ -552,16 +552,16 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
         ocorrencias: target.ocorrencias.map((oc) =>
           oc.numero === ocorrenciaNumero
             ? {
-                ...oc,
-                situacao,
-                comparada: true,
-                fotoAtualNome: fotoNomeFinal ?? oc.fotoAtualNome,
-                legendaAnterior:
-                  legendaAtual.trim() || oc.legendaAnterior || "",
-                determinacaoOuInfo: posicionamento.trim(),
-                constatacao: constatacao.trim(),
-                analiseArpe: analiseArpe.trim(),
-              }
+              ...oc,
+              situacao,
+              comparada: true,
+              fotoAtualNome: fotoNomeFinal ?? oc.fotoAtualNome,
+              descricao: legendaAtual.trim() || oc.descricao,
+              legendaAnterior: oc.legendaAnterior || "",
+              determinacaoOuInfo: posicionamento.trim(),
+              constatacao: constatacao.trim(),
+              analiseArpe: analiseArpe.trim(),
+            }
             : oc
         ),
         syncStatus: "pending",
@@ -592,14 +592,14 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
           ocorrencias: v.ocorrencias.map((oc) =>
             oc.numero === ocorrenciaNumero
               ? {
-                  ...oc,
-                  comparada: false,
-                  fotoAtualNome: undefined,
-                  situacao: "Pendente",
-                  determinacaoOuInfo: "",
-                  constatacao: "",
-                  analiseArpe: "",
-                }
+                ...oc,
+                comparada: false,
+                fotoAtualNome: undefined,
+                situacao: "Pendente",
+                determinacaoOuInfo: "",
+                constatacao: "",
+                analiseArpe: "",
+              }
               : oc
           ),
           syncStatus: "pending",
@@ -885,10 +885,12 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
             ...v.fiscalizacao,
             idFiscalizacao: novoIdFisc,
           },
-          ocorrencias: v.ocorrencias.map((oc) => ({
-            ...oc,
-            idFiscalizacao: novoIdFisc,
-          })),
+          ocorrencias: v.ocorrencias
+            .filter((oc) => !oc.somenteLeituraSanada)
+            .map((oc) => ({
+              ...oc,
+              idFiscalizacao: novoIdFisc,
+            })),
           atualizadaEm: `Finalizado · ${hora}`,
         };
       }),
@@ -928,14 +930,14 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
       vistorias: state.vistorias.map((v) =>
         v.id === vistoriaId
           ? {
-              ...v,
-              lifecycleStatus: "em_aberto",
-              syncStandby: true,
-              syncStatus: "pending",
-              fotosEnviadas: 0,
-              fotos: v.fotos.map((f) => ({ ...f, syncStatus: "pending" })),
-              atualizadaEm: "Reaberto para edição local",
-            }
+            ...v,
+            lifecycleStatus: "em_aberto",
+            syncStandby: true,
+            syncStatus: "pending",
+            fotosEnviadas: 0,
+            fotos: v.fotos.map((f) => ({ ...f, syncStatus: "pending" })),
+            atualizadaEm: "Reaberto para edição local",
+          }
           : v
       ),
       nuvemVistorias: state.nuvemVistorias.filter((n) => n.id !== vistoriaId),
@@ -1096,10 +1098,10 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
         vistorias: curr.vistorias.map((v) =>
           v.id === alvo.id
             ? {
-                ...v,
-                syncStatus: "uploading",
-                atualizadaEm: "Enviando para a nuvem...",
-              }
+              ...v,
+              syncStatus: "uploading",
+              atualizadaEm: "Enviando para a nuvem...",
+            }
             : v
         ),
       }));
@@ -1114,8 +1116,8 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
                 fotosEnviadas: enviadas,
                 fotos: fotoId
                   ? v.fotos.map((f) =>
-                      f.id === fotoId ? { ...f, syncStatus: "synced" } : f
-                    )
+                    f.id === fotoId ? { ...f, syncStatus: "synced" } : f
+                  )
                   : v.fotos,
               };
             }),
